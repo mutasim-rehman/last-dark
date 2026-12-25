@@ -171,6 +171,7 @@ export class Stage {
 
   moveCamera(match, me, dt, time) {
     const cam = this.cam;
+    if (this.film) { this.space = this.film.space ?? 0; this.focus = this.film.focus ?? me; this.film.move(cam, dt, time); return; } // a recording script holds the camera
     if (this.mode === 'orbit' || !me) {
       this.space = 1; this.orbit += dt * 0.05;
       // Hang where day meets night so both show.

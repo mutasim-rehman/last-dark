@@ -38,7 +38,9 @@ const pick = {
 };
 let net = null, match, acc = 0;
 const clock0 = performance.now() / 1000;
-const now = () => (S.online ? net.now() : performance.now() / 1000 - clock0 + 1000);
+// ?film hands the clock to a script, which steps the game one frame at a time to record it (test/film.mjs).
+const FILM = Q.has('film'); let filmT = 0;
+const now = () => (FILM ? filmT + 1000 : S.online ? net.now() : performance.now() / 1000 - clock0 + 1000);
 
 // ---------- match wiring ----------
 function newMatch() {
@@ -382,8 +384,8 @@ function tick(dt, time) {
   }
   else garage?.frame(dt, time);
   sound.update(S.me, match, S.playing);
-  stage.tune(dt);
+  if (!FILM) stage.tune(dt);
 }
 newMatch(); attract();
 if (Q.has('go')) enter(Q.get('go') || 'quick', Q.get('room'));
-requestAnimationFrame(frame);
+if (FILM) window.__film = { step(dt) { filmT += dt; tick(dt, filmT); } }; else requestAnimationFrame(frame);

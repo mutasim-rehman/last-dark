@@ -6,6 +6,10 @@ An online car game on a tiny planet where daylight kills.
 
 ![LAST DARK](public/og.jpg)
 
+[![Watch the trailer](https://mutasim-rehman.github.io/last-dark/trailer.jpg)](https://mutasim-rehman.github.io/last-dark/trailer.mp4)
+
+[Watch the 38 second trailer.](https://mutasim-rehman.github.io/last-dark/trailer.mp4) Every frame of it is the game itself, and the music is made in code. To film it again, see `trailer/film.mjs`.
+
 ## How a round works
 
 1. **Dark is safe.** Sunlight cooks your car. The night keeps moving round the planet and keeps shrinking.
