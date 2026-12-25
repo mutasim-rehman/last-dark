@@ -1,0 +1,59 @@
+{
+  "rules": {
+    "lobby": {
+      ".read": "auth != null",
+      ".indexOn": ["at"],
+      "$room": {
+        ".write": "auth != null && $room.matches(/^[A-Z]{4}$/) && (root.child('rooms').child($room).child('p').child(auth.uid).exists() || (!newData.exists() && data.child('at').val() < now - 60000))",
+        ".validate": "newData.hasChildren(['n', 'at'])",
+        "n": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 8" },
+        "at": { ".validate": "newData.val() === now" },
+        "$other": { ".validate": false }
+      }
+    },
+    "rooms": {
+      "$room": {
+        ".read": "auth != null",
+        ".validate": "$room.matches(/^[A-Z]{4}$/)",
+        "round": {
+          ".write": "auth != null && data.parent().child('p').child(auth.uid).exists()",
+          ".validate": "newData.isString() && newData.val().length < 600"
+        },
+        "p": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.hasChildren(['n', 'c', 'b', 'j'])",
+            "n": { ".validate": "newData.isString() && newData.val().length > 0 && newData.val().length <= 14" },
+            "c": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 8" },
+            "b": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() < 3" },
+            "j": { ".validate": "newData.val() === now || newData.val() === data.val()" },
+            "away": { ".validate": "newData.isBoolean()" },
+            "$other": { ".validate": false }
+          }
+        },
+        "s": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.isString() && newData.val().length < 1800"
+          }
+        },
+        "ev": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid",
+            ".validate": "newData.isString() && newData.val().length < 1800"
+          }
+        },
+        "sig": {
+          "$to": {
+            ".write": "auth != null && auth.uid === $to && !newData.exists()",
+            "$from": {
+              ".write": "auth != null && (auth.uid === $from || (auth.uid === $to && !newData.exists()))",
+              "$k": { ".validate": "newData.isString() && newData.val().length < 6000" }
+            }
+          }
+        },
+        "$other": { ".validate": false }
+      }
+    }
+  }
+}

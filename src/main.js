@@ -1,0 +1,305 @@
+import '@fontsource-variable/anybody/wdth.css';
+import '@fontsource-variable/familjen-grotesk/wght.css';
+import './style.css';
+import { Vector3 } from 'three';
+import { R, heightAt } from './world/planet.js';
+import { T_ECLIPSE } from './world/sun.js';
+import { Match, BOT_NAMES } from './sim/match.js';
+import { Stage } from './render/stage.js';
+import { UI } from './ui.js';
+import { Input } from './input.js';
+import { Sound } from './audio.js';
+import { Net, makeCode } from './net/net.js';
+
+const $ = (s) => document.querySelector(s);
+const Q = new URLSearchParams(location.search);
+const FILL = 7;            // bots top the world up to this many cars
+const NEXT = 8, COUNT = 4.5; // seconds between rounds, seconds of countdown
+const STEP = 1 / 60;
+
+let stage;
+try { stage = new Stage($('#c')); } catch (e) {
+  console.error(e); $('#over').hidden = false; $('#over').textContent = 'This game needs WebGL 2. Try a current version of Chrome, Edge, Firefox or Safari with hardware acceleration on.'; throw e;
+}
+const ui = new UI(), input = new Input(), sound = new Sound();
+const load = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private window */ } };
+
+const S = { playing: false, online: false, me: null, room: null, wins: 0, booted: false };
+let net = null, match, acc = 0;
+const clock0 = performance.now() / 1000;
+const now = () => (S.online ? net.now() : performance.now() / 1000 - clock0 + 1000);
+
+// ---------- match wiring ----------
+function newMatch() {
+  match = new Match({ now, emit: (ev) => S.online && net.event(ev), on });
+  window.__ld = { match, stage, S, get net() { return net; }, sound };
+}
+const mine = (id) => S.me && S.me.id === id;
+const near = (p) => S.me ? Math.max(0, 1 - p.distanceTo(S.me.pos) / 110) : 0;
+
+function on(k, x) {
+  if (!S.playing && k !== 'finish') return;
+  const me = S.me;
+  if (k === 'fx') {
+    if (x.c === me) {
+      sound.play(x.type, x.p);
+      if (x.type === 'land') stage.shake += Math.min(0.5, x.p * 0.016);
+      if (x.type === 'crash' || x.type === 'ram') stage.shake += Math.min(0.9, x.p * 0.022);
+    }
+    if (x.type === 'crash' || x.type === 'ram') stage.burst(x.c.pos, 16, [2.6, 1.5, 0.6], 16, 0.35, 0.5);
+    if (x.type === 'land' && x.p > 14) stage.burst(x.c.pos, 14, [0.2, 0.25, 0.3], 9, 1.6, 0.9, 1);
+  } else if (k === 'sear') { if (x.c === me || x.o === me) { sound.play('sear'); stage.shake += 0.5; } stage.burst(x.c.pos, 26, [3.2, 0.8, 0.1], 15, 0.7); }
+  else if (k === 'blasted' && x === me) { stage.shake += 1.1; stage.F.uWhite.value = Math.max(stage.F.uWhite.value, 0.35); }
+  else if (k === 'dry' && x === me) sound.play('dry');
+  else if (k === 'gutter' && x === me) ui.big('Gone cold', 'Your flame went out. The light will relight you.', 1.6);
+  else if (k === 'rekindle' && x === me) { ui.big('You are on fire', 'Hunt the runners. Burn one and take their place.', 2.8); stage.snap(me); }
+  else if (k === 'event') event(x);
+  else if (k === 'finish') finish(x);
+  else if (k === 'round') { S.told = {}; S.wasIn = false; if (S.me) stage.snap(S.me); }
+}
+
+function event(ev) {
+  const c = match.cars.get(ev.id), by = match.cars.get(ev.by), me = S.me;
+  if (ev.k === 'flare') { const p = new Vector3().fromArray(ev.p); sound.play('flare', 0.25 + 0.75 * near(p)); stage.burst(p, 46, [3.4, 1.8, 0.5], 34, 0.6, 0.8); if (mine(ev.id)) stage.shake += 0.6; }
+  if (ev.k === 'well' && mine(ev.id)) { sound.play('well'); stage.burst(me.pos, 20, [0.4, 1.2, 2.4], 10, 0.5, 0.8, 3); }
+  if (ev.k !== 'die' || !c) return;
+  stage.burst(c.pos, 90, [3.6, 0.9, 0.12], 26, 1.3, 1.5, -6); stage.burst(c.pos, 24, [3, 2.4, 1.4], 40, 0.5, 0.7);
+  if (ev.sw) ui.feed(`${ui.name(by)} stole the dark from ${ui.name(c)}`, 's');
+  else if (by && by !== c) ui.feed(`${ui.name(by)} fed ${ui.name(c)} to the sun`, 'f');
+  else ui.feed(`The sun took ${ui.name(c)}`, 'f');
+  if (c === me) { sound.play('burn'); stage.shake += 1.6; stage.F.uWhite.value = 0.8; ui.big('Burned', by && by !== me ? `${by.name} did this.` : 'The sun got you.', 1.6); ui.say('burn'); }
+  else if (by === me) { sound.play(ev.sw ? 'steal' : 'win'); if (ev.sw) ui.big('Back in the dark', `You took ${c.name}'s place. Now keep it.`, 2.2, true); else ui.big('Sacrifice', `${c.name} is the sun's problem now.`, 1.6); }
+}
+
+// ---------- host duties ----------
+function finish({ winner }) {
+  if (S.online && !net.host) return;
+  publish({ ...match.round, endAt: now(), winner });
+}
+function publish(r) { match.setRound(r); if (S.online) net.setRound(r).catch(() => {}); endCheck(); }
+function startRound() {
+  fillBots();
+  publish({ n: match.round.n + 1, seed: (Math.random() * 1e9) | 0, startAt: now() + COUNT, first: match.pickFirst() });
+}
+function fillBots() {
+  let humans = 0; for (const c of match.cars.values()) if (!c.bot) humans++;
+  const want = Q.has('nobots') ? 0 : Math.max(0, FILL - humans);
+  for (let i = 0; i < BOT_NAMES.length; i++) {
+    const id = 'bot' + i, has = match.cars.has(id);
+    if (i < want && !has) addBot(i, true); else if (i >= want && has) match.remove(id);
+  }
+}
+function addBot(i, local) { return match.add({ id: 'bot' + i, name: BOT_NAMES[i], bot: true, local, color: (i * 3 + 1) % 8, body: i % 3 }); }
+function referee() {
+  const host = !S.online || net.host;
+  if (host !== match.isHost) {
+    match.isHost = host;
+    for (const c of match.cars.values()) if (c.bot) c.local = host; // take the wheel, or hand it over
+  }
+  if (!host) return;
+  const r = match.round;
+  if (r.startAt === Infinity) { if (!S.online || S.roundKnown) startRound(); } else if (r.endAt && now() > r.endAt + NEXT) startRound();
+}
+let endN = -1;
+function endCheck() {
+  const r = match.round;
+  if (!r.endAt || endN === r.n) return;
+  endN = r.n;
+  const w = match.cars.get(r.winner);
+  if (w?.local) w.wins++;
+  if (!S.playing) return;
+  if (w === S.me && w) { S.wins++; ui.big('Last dark', 'You kept it. Everyone else is ash.', 6, true); sound.play('win'); }
+  else { ui.big(w ? w.name : 'Nobody', w ? 'kept the last dark.' : 'The sun wins this one.', 6, true); sound.play('lose'); }
+  ui.say('end');
+}
+
+// ---------- network wiring ----------
+function wireNet() {
+  return new Net({
+    players(list) {
+      for (const [id, p] of list) {
+        const c = match.cars.get(id);
+        if (id === net.uid) continue;
+        if (p.away) { if (c) match.remove(id); continue; }
+        if (!c) { const k = match.add({ id, name: p.n, color: p.c, body: p.b, local: false }); k.state = match.T > 5 ? 'ember' : 'runner'; k.hide = true; k.pos.copy(match.sky.night).multiplyScalar(R + 400); k.shown.copy(k.pos); if (S.playing) ui.feed(`${ui.name(k)} arrived`); }
+        else if (c.name !== p.n) c.name = p.n;
+      }
+    },
+    left(id) { const c = match.cars.get(id); if (c && S.playing) ui.feed(`${ui.name(c)} left`); match.remove(id); },
+    host() {},
+    round(r) {
+      S.roundKnown = true;
+      if (!r) return;
+      if (r.n < match.round.n && match.round.startAt !== Infinity) return;
+      match.setRound(r); endCheck();
+    },
+    event(ev, from) { if (['flare', 'die', 'well'].includes(ev?.k)) match.apply(ev); },
+    packet(from, list) {
+      for (const a of list) {
+        const id = a[0];
+        if (id !== from && !(id.startsWith('bot') && from === net.hostId)) continue;
+        let c = match.cars.get(id);
+        if (!c) { if (!id.startsWith('bot')) continue; c = addBot(+id.slice(3), false); }
+        if (c.local) continue;
+        if (a[1] < (c.nt ?? 0)) continue;
+        c.nt = a[1]; c.heard = now();
+        (c.np ||= new Vector3()).set(a[2], a[3], a[4]); (c.nv ||= new Vector3()).set(a[5], a[6], a[7]); (c.nf ||= new Vector3()).set(a[8], a[9], a[10]);
+        c.heat = a[11]; c.flame = a[12]; const f = a[13];
+        if (!(c.lock > now())) c.state = ['runner', 'ember', 'down'][f & 3];
+        c.boosting = !!(f & 4); c.drift = f & 8 ? 1 : 0; c.grounded = !!(f & 16); c.input.brake = f & 32 ? 1 : 0;
+        c.burns = a[14]; c.wins = a[15]; c.steer = a[16]; c.immune = f & 64 ? match.T + 0.3 : 0; c.hide = false;
+      }
+    },
+  });
+}
+const r2 = (x) => Math.round(x * 100) / 100;
+function pack() {
+  const t = Math.round(now() * 1000) / 1000, out = [];
+  for (const c of match.cars.values()) {
+    if (!c.local) continue;
+    const f = ['runner', 'ember', 'down'].indexOf(c.state) | (c.boosting ? 4 : 0) | (c.drift ? 8 : 0) | (c.grounded ? 16 : 0) | (c.input.brake ? 32 : 0) | (c.immune > match.T ? 64 : 0);
+    out.push([c.id, t, r2(c.pos.x), r2(c.pos.y), r2(c.pos.z), r2(c.vel.x), r2(c.vel.y), r2(c.vel.z), r2(c.fwd.x), r2(c.fwd.y), r2(c.fwd.z), r2(c.heat), r2(c.flame), f, c.burns, c.wins, r2(c.steer)]);
+  }
+  return out;
+}
+const v1 = new Vector3(), v2 = new Vector3();
+function moveRemotes(dt) {
+  const t = now();
+  for (const c of match.cars.values()) {
+    if (c.local) continue;
+    if (c.bot && t - c.heard > 4) { match.remove(c.id); continue; }
+    if (!c.np) continue;
+    const age = Math.min(0.4, Math.max(0, t - c.nt));
+    v1.copy(c.np).addScaledVector(c.nv, age);
+    if (!c.grounded) v1.addScaledVector(v2.copy(v1).normalize(), -20 * age * age);
+    const g = R + heightAt(v1.x, v1.y, v1.z);
+    if (v1.length() < g || c.grounded) v1.setLength(g);
+    if (c.pos.distanceToSquared(v1) > 900) c.pos.copy(v1); else c.pos.addScaledVector(c.nv, dt).lerp(v1, 1 - Math.exp(-dt * 12));
+    c.vel.lerp(c.nv, 1 - Math.exp(-dt * 18));
+    c.fwd.lerp(c.nf, 1 - Math.exp(-dt * 14)).normalize();
+    v2.copy(c.pos).normalize(); c.up.lerp(v2, 1 - Math.exp(-dt * 10)).normalize();
+    c.raw = match.sky.exposure(v2); c.yaw = c.steer * 1.4; c.shown.copy(c.pos);
+  }
+}
+
+// ---------- joining and leaving ----------
+const profile = () => ({ n: ($('#name').value.trim() || 'Nobody').slice(0, 14), c: +(document.querySelector('[name=c]:checked')?.value ?? 0), b: +(document.querySelector('[name=b]:checked')?.value ?? 0) });
+async function enter(how, code) {
+  const p = profile(), st = $('#status');
+  save('ld-name', p.n); save('ld-c', p.c); save('ld-b', p.b);
+  sound.start();
+  document.querySelectorAll('#form button').forEach((b) => (b.disabled = true));
+  try {
+    let id = 'me';
+    if (Net.available(Q) && how !== 'solo') {
+      st.textContent = 'Looking for a planet';
+      net ||= wireNet();
+      if (!net.uid) await net.connect(Q);
+      S.online = true; S.roundKnown = false; endN = -1;
+      newMatch(); match.isHost = false; id = net.uid;
+      S.me = match.add({ id, name: p.n, color: p.c, body: p.b });
+      const pos = roomSpawn(); S.me.pos.copy(pos);
+      if (how === 'quick') S.room = await net.quick(p);
+      else { S.room = code; if (!(await net.join(code, p, false))) throw new Error('That world is full. Eight cars is the limit.'); }
+      S.priv = how !== 'quick';
+      if (S.priv) history.replaceState(null, '', `${location.pathname}${location.search}#${code}`);
+    } else {
+      S.online = false; newMatch(); S.room = null; endN = -1;
+      S.me = match.add({ id, name: p.n, color: p.c, body: p.b });
+    }
+    S.me.auto = Q.has('auto');
+    S.playing = true; stage.mode = 'chase'; input.enabled = true;
+    document.body.classList.add('playing'); $('#hud').hidden = false; $('#pad').hidden = !input.coarse; document.activeElement?.blur();
+    st.textContent = '';
+    referee(); stage.snap(S.me); stage.F.uWhite.value = 0.6;
+    // Someone who left without saying so may still hold the host seat.
+  } catch (e) {
+    console.warn(e); st.textContent = e.message?.startsWith('That world') ? e.message : 'Could not reach the servers. Try again in a moment.';
+    await net?.leave().catch(() => {}); S.online = false; attract();
+  }
+  document.querySelectorAll('#form button').forEach((b) => (b.disabled = false));
+}
+const roomSpawn = () => match.sky.night.clone().multiplyScalar(R + 30);
+async function leave() {
+  if (!S.playing) return;
+  S.playing = false; input.enabled = false; document.body.classList.remove('playing'); $('#hud').hidden = true; $('#pad').hidden = true;
+  if (S.online) { const n = net; S.online = false; n.leave(); history.replaceState(null, '', location.pathname + location.search); }
+  attract();
+}
+// Behind the menu, bots play a real round on a real planet.
+function attract() {
+  S.me = null; S.online = false; stage.mode = 'orbit'; endN = -1;
+  newMatch(); fillBots();
+  match.setRound({ n: 1, seed: (Math.random() * 1e9) | 0, startAt: now() - 1, first: match.pickFirst() });
+}
+
+$('#name').value = load('ld-name', '');
+(document.querySelector(`[name=c][value="${load('ld-c', (Math.random() * 8) | 0)}"]`) ?? document.querySelector('[name=c]')).checked = true;
+(document.querySelector(`[name=b][value="${load('ld-b', 0)}"]`) ?? document.querySelector('[name=b]')).checked = true;
+$('#form').addEventListener('submit', (e) => { e.preventDefault(); const c = location.hash.slice(1).toUpperCase(); /^[A-Z]{4}$/.test(c) ? enter('join', c) : enter('quick'); });
+$('#join').addEventListener('click', () => { const c = $('#code').value.trim().toUpperCase(); if (/^[A-Z]{4}$/.test(c)) enter('join', c); else { $('#status').textContent = 'Type the four-letter code your friend sent you.'; $('#code').focus(); } });
+$('#make').addEventListener('click', () => enter('join', makeCode()));
+$('#quit').addEventListener('click', leave);
+addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; if (e.code === 'Escape') leave(); if (e.code === 'KeyM') sound.mute(!sound.muted); });
+addEventListener('contextmenu', (e) => { if (S.playing) e.preventDefault(); });
+if (/^#[A-Za-z]{4}$/.test(location.hash)) { $('#code').value = location.hash.slice(1).toUpperCase(); $('#status').textContent = 'A friend is waiting. Pick a car and press Drive.'; }
+if (!Net.available(Q)) { document.querySelector('.private').hidden = true; $('#status').textContent = 'Offline build. You will play against bots.'; }
+
+// A hidden tab stops driving, so it steps out of the world until it is back.
+document.addEventListener('visibilitychange', () => {
+  if (!S.online || Q.has('keep')) return;
+  net.setAway(document.hidden);
+  if (!document.hidden && S.me && match.T > 5 && !match.round.endAt) match.spawn(S.me, 0, 1, true);
+});
+addEventListener('pagehide', () => { if (S.online) net.leave(); });
+
+// ---------- story beats ----------
+function beats(T) {
+  const t = (S.told ||= {}), me = S.me;
+  const once = (k, f) => { if (!t[k]) { t[k] = 1; f(); } };
+  if (match.round.endAt) return;
+  if (T < 0) { const n = Math.ceil(-T); if (n <= 3) once('c' + n, () => { ui.big(String(n), me.state === 'ember' ? 'The sun picked you. Hunt them.' : 'Stay in the dark.', 0.9); sound.play('count'); }); return; }
+  if (T < 2) once('go', () => { ui.big(me.state === 'ember' ? 'Burn them' : 'Drive', '', 1.1); sound.play('go'); });
+  if (T > 5) once('say', () => ui.say('start'));
+  if (T > T_ECLIPSE - 22 && T < T_ECLIPSE) once('warn', () => ui.big('The night is ending', 'An eclipse is coming. The green ring on your map shows where it lands.', 4.2));
+  if (T > T_ECLIPSE - 3 && T < T_ECLIPSE + 20) once('ecl', () => { ui.big('Eclipse', me.state === 'runner' ? 'Get into the moon\'s shadow. Go.' : 'They have to cross the light. Be there.', 3.2, true); sound.play('eclipse'); });
+  if (T > T_ECLIPSE + 5) once('ecls', () => ui.say('eclipse'));
+  if (T > T_ECLIPSE + 40) once('late', () => ui.say('late'));
+  if (me.state === 'runner') {
+    if (me.heat > 0.78) ui.say('hot', 9); else if (me.shade && me.raw > 0.5) ui.say('shade', 16); else if (me.exposure > 0.6) ui.say('lit', 14);
+  }
+}
+
+// ---------- loop ----------
+let last = performance.now();
+const prev = new Map();
+function frame(ms) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(0.1, (ms - last) / 1000); last = ms;
+  tick(dt, ms / 1000);
+}
+function tick(dt, time) {
+  referee();
+  if (S.me && !S.me.auto) input.read(S.me.input);
+  acc = Math.min(acc + dt, 0.1);
+  while (acc >= STEP) {
+    for (const c of match.cars.values()) if (c.local) (c.prev ||= new Vector3()).copy(c.pos);
+    match.step(STEP); acc -= STEP;
+  }
+  for (const c of match.cars.values()) if (c.local && c.prev) { if (c.prev.distanceToSquared(c.pos) > 25) c.shown.copy(c.pos); else c.shown.lerpVectors(c.prev, c.pos, acc / STEP); }
+  if (S.online) { moveRemotes(dt); net.pump(dt, pack); }
+  if (!S.playing && match.round.endAt && now() > match.round.endAt + 3) attract();
+  stage.frame(match, S.me, dt, time);
+  if (S.playing) {
+    beats(match.T);
+    const d = S.online ? net.stats() : null;
+    ui.update(match, S.me, d ? `World <b>${d.room}</b>, ${d.players} online` : 'Practice world');
+    ui.way(match, S.me);
+  }
+  sound.update(S.me, match, S.playing);
+  stage.tune(dt);
+}
+newMatch(); attract();
+if (Q.has('go')) enter(Q.get('go') || 'quick', Q.get('room'));
+requestAnimationFrame(frame);

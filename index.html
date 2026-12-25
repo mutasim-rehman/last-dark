@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>LAST DARK</title>
+<meta name="description" content="Outrun the sun. An online car game on a tiny planet where daylight kills.">
+<meta name="theme-color" content="#060b12">
+<meta property="og:title" content="LAST DARK">
+<meta property="og:description" content="Daylight kills. The dark is shrinking. Drive.">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+</head>
+<body>
+<canvas id="c" aria-label="Game view"></canvas>
+<div id="pad" hidden></div><div id="nub" hidden></div>
+
+<main id="menu">
+  <h1 aria-label="Last Dark"><span>LAST</span><span>DARK</span></h1>
+  <p class="pitch">The sun is dying and it wants company. Stay in the night. The night is moving, and there is less of it every second.</p>
+  <form id="form" autocomplete="off">
+    <label class="field"><span>Driver</span><input id="name" maxlength="14" spellcheck="false" placeholder="Your name"></label>
+    <fieldset class="bodies" id="bodies"><legend>Car</legend></fieldset>
+    <fieldset class="paints" id="paints"><legend>Paint</legend></fieldset>
+    <button class="go" id="play" type="submit"><b>Drive</b></button>
+    <div class="private"><input id="code" maxlength="4" placeholder="CODE" aria-label="Room code" spellcheck="false"><button type="button" id="join">Join friends</button><button type="button" id="make">New private world</button></div>
+  </form>
+  <p id="status" role="status"></p>
+</main>
+
+<section id="how" aria-label="How to play">
+  <ol>
+    <li><b>Dark is safe.</b> Sunlight cooks you. Hide in the night, or behind a stone.</li>
+    <li><b>Light is fuel.</b> It fills your boost. Skim the dawn, then run.</li>
+    <li><b>Burned?</b> You come back on fire. Catch a runner and take their place.</li>
+  </ol>
+  <p class="keys"><kbd>W A S D</kbd> drive <kbd>Shift</kbd> boost <kbd>Space</kbd> hop, hold to drift <kbd>E</kbd> flare <kbd>M</kbd> mute</p>
+</section>
+
+<div id="hud" hidden>
+  <div id="top"><div id="alive"></div><div id="clock"></div></div>
+  <p id="sunsay" aria-live="polite"></p>
+  <ol id="feed"></ol>
+  <ol id="board"></ol>
+  <div id="big"><b></b><span></span></div>
+  <div id="way"><i></i><b></b></div>
+  <div id="gauges">
+    <div class="g heat"><span id="hl">Heat</span><i><b></b></i></div>
+    <div class="g light"><span id="ll">Light</span><i><b></b><em></em></i></div>
+  </div>
+  <canvas id="globe" width="176" height="176" aria-label="Map of the dark"></canvas>
+  <div id="room"></div>
+  <button id="quit" title="Leave (Esc)">Leave</button>
+  <div id="btns"><button data-t="flare">Flare</button><button data-t="hop">Hop</button><button data-t="boost">Boost</button><button data-t="brake">Brake</button></div>
+</div>
+<div id="over" hidden></div>
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>
