@@ -1,17 +1,19 @@
 // Rules. Every client runs this for the cars it owns; the host also runs bots and ends rounds.
 import { Vector3 } from 'three';
-import { R, heightAt, wells, roadPoint } from '../world/planet.js';
+import { R, heightAt, wells, roadPoint, setWorld } from '../world/planet.js';
+import { worldOf } from '../world/worlds.js';
 import { Sky, shadeAt, T_END } from '../world/sun.js';
 import { makeCar, placeCar, stepCar, bumpCar } from './car.js';
 import { driveBot } from './bot.js';
 
-export const BURN_T = 5.2;       // seconds of open day at power 1 to go from cold to burned
 export const FLARE_COST = 0.45, FLARE_R = 27, AURA = 19;
 export const SWAP_IMMUNE = 3;
 export const BOT_NAMES = ['Vesper', 'Moth', 'Lampblack', 'Wick', 'Nocturne', 'Sister Soot', 'Gloam', 'Old Cinder'];
 
 const u = new Vector3(), v = new Vector3(), w = new Vector3();
-const wellPos = wells.map((k) => new Vector3().fromArray(k.d).multiplyScalar(R + heightAt(...k.d) + 1.6));
+const wellPos = wells.map(() => new Vector3());
+const placeWells = () => wells.forEach((k, i) => wellPos[i].fromArray(k.d).multiplyScalar(R + heightAt(...k.d) + 1.6));
+placeWells();
 
 export class Match {
   /** now(): shared clock in seconds. emit(ev): tell other clients. */
@@ -20,6 +22,7 @@ export class Match {
     this.sky = new Sky(1);
     this.cars = new Map();
     this.round = { n: 0, seed: 1, startAt: Infinity };
+    this.world = worldOf();
     this.isHost = true;
     this.wellAt = wells.map(() => -99);
     this.pulses = []; // live flares, for the renderer
@@ -46,7 +49,10 @@ export class Match {
     const fresh = r.n !== this.round.n || r.seed !== this.round.seed;
     this.round = { ...r };
     if (!fresh) return;
-    this.sky.reset(r.seed);
+    // The round says which world it is played on. Build it before anyone is placed.
+    this.world = worldOf(r.w);
+    if (setWorld(this.world.id)) placeWells();
+    this.sky.reset(r.seed, this.world.rule);
     this.sky.update(Math.max(0, this.T));
     this.wellAt.fill(-99);
     this.endHold = 0; this.lastOut = null;
@@ -125,7 +131,7 @@ export class Match {
 
     if (c.state === 'runner') {
       c.charge = Math.min(1, c.charge + dt * (0.012 + c.exposure * 0.36 + (c.drift && c.grounded ? 0.05 : 0)));
-      let d = c.exposure > 0.06 ? c.exposure * this.sky.power / BURN_T : c.shade ? -0.06 : -0.1;
+      let d = c.exposure > 0.06 ? c.exposure * this.sky.power / this.world.rule.burn : c.shade ? -0.06 : -0.1;
       for (const o of this.cars.values()) { // embers cook you from close range
         if (o.state !== 'ember') continue;
         const k = 1 - o.pos.distanceTo(c.pos) / AURA;

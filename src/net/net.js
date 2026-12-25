@@ -7,7 +7,9 @@ import { backend } from './config.js';
 export const MAX_PLAYERS = 8;
 const ICE = { iceServers: [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun1.l.google.com:19302'] }] };
 const LETTERS = 'ABCDEFGHJKLMNPRSTUVWXYZ';
-export const makeCode = () => Array.from({ length: 4 }, () => LETTERS[(Math.random() * LETTERS.length) | 0]).join('');
+// Public worlds get four letters. Private ones get six, so strangers cannot guess their way in.
+export const makeCode = (n = 4) => Array.from({ length: n }, () => LETTERS[(Math.random() * LETTERS.length) | 0]).join('');
+export const isCode = (c) => /^[A-Z]{4,6}$/.test(c);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const int = (v, hi) => Math.min(hi, Math.max(0, Math.floor(+v) || 0));
 const byJoin = (a, b) => (a[1].j - b[1].j) || (a[0] < b[0] ? -1 : 1);
@@ -49,16 +51,17 @@ export class Net {
   }
 
   // --- finding a world ---
-  async quick(profile) {
+  /** Join the fullest open public room on this world, or open a new one. */
+  async quick(profile, w) {
     const lob = await this.lobbyOpen(), open = new Map();
-    for (const l of Object.values(lob.presenceState())) for (const v of l) if (/^[A-Z]{4}$/.test(v.room) && v.n > 0 && v.n < MAX_PLAYERS) open.set(v.room, Math.max(open.get(v.room) || 0, v.n));
-    for (const [code] of [...open].sort((a, b) => b[1] - a[1]).slice(0, 4)) if (await this.join(code, profile, true)) return code;
+    for (const l of Object.values(lob.presenceState())) for (const v of l) if (/^[A-Z]{4}$/.test(v.room) && v.w === w && v.n > 0 && v.n < MAX_PLAYERS) open.set(v.room, Math.max(open.get(v.room) || 0, v.n));
+    for (const [code] of [...open].sort((a, b) => b[1] - a[1]).slice(0, 4)) if (await this.join(code, profile, true, w)) return code;
     const code = makeCode();
-    await this.join(code, profile, true);
+    await this.join(code, profile, true, w);
     return code;
   }
   lobbyOpen() {
-    return (this.lobby ||= this.open('ld-lobby', { presence: { key: this.uid, enabled: true } }, { up: (ch) => { if (this.listed != null && this.room) ch.track({ room: this.room, n: this.listed }); } })
+    return (this.lobby ||= this.open('ld2-lobby', { presence: { key: this.uid, enabled: true } }, { up: (ch) => { if (this.listed != null && this.room) ch.track({ room: this.room, n: this.listed, w: this.w }); } })
       .catch((e) => { this.lobby = null; throw e; }));
   }
   lobbyClose() { const l = this.lobby; this.lobby = null; this.listed = null; l?.then((ch) => this.client.removeChannel(ch)).catch(() => {}); }
@@ -68,12 +71,12 @@ export class Net {
     const n = this.players.size;
     if (this.listed === n) return;
     this.listed = n;
-    this.lobbyOpen().then((ch) => ch.track({ room: this.room, n })).catch(() => { this.listed = null; });
+    this.lobbyOpen().then((ch) => ch.track({ room: this.room, n, w: this.w })).catch(() => { this.listed = null; });
   }
 
-  async join(code, profile, pub) {
-    this.room = code; this.pub = pub; this.me = null; this.roundStr = null; this.rank = -1; this.told = false; this.over = false; this.best = Infinity;
-    const ch = (this.ch = await this.open(`ld-${code}`, { broadcast: { self: false }, presence: { key: this.uid, enabled: true } }, {
+  async join(code, profile, pub, w = 1) {
+    this.room = code; this.pub = pub; this.w = w; this.me = null; this.roundStr = null; this.rank = -1; this.told = false; this.over = false; this.best = Infinity;
+    const ch = (this.ch = await this.open(`ld2-${code}`, { broadcast: { self: false }, presence: { key: this.uid, enabled: true } }, {
       sync: () => this.sync(),
       up: (c) => { if (this.me) c.track(this.card()); }, // after a dropped connection, say we are still here
       on: {
@@ -109,7 +112,7 @@ export class Net {
     for (const [id, l] of Object.entries(this.ch?.presenceState() || {})) {
       const p = l[l.length - 1];
       if (!p || id.startsWith('bot')) continue;
-      out.push([id, { n: String(p.n ?? '').slice(0, 14) || 'Nobody', c: int(p.c, 7), b: int(p.b, 2), j: +p.j || 0, away: !!p.away, r: typeof p.r === 'string' ? p.r : null }]);
+      out.push([id, { n: String(p.n ?? '').slice(0, 14) || 'Nobody', c: int(p.c, 7), b: int(p.b, 15), j: +p.j || 0, away: !!p.away, r: typeof p.r === 'string' ? p.r : null }]);
     }
     return out.sort(byJoin);
   }

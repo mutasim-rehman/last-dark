@@ -3,8 +3,9 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { R, heightAt } from '../world/planet.js';
-import { U, MAX_CARS } from './glsl.js';
+import { R, heightAt, world } from '../world/planet.js';
+import { worldOf } from '../world/worlds.js';
+import { U, MAX_CARS, applyPalette } from './glsl.js';
 import { buildTerrain, buildStones, buildFlora, buildWells } from './terrain.js';
 import { buildSky } from './sky.js';
 import { CarView } from './cars.js';
@@ -47,7 +48,8 @@ export class Stage {
     this.cam = new THREE.PerspectiveCamera(68, 1, 0.3, 3000);
     this.sky = buildSky(this.scene);
     this.terrain = buildTerrain(this.scene);
-    buildStones(this.scene);
+    this.stones = buildStones(this.scene);
+    this.worldV = world.version; applyPalette(world.id);
     this.flora = buildFlora(this.scene, mobile ? 4000 : 15000);
     this.wells = buildWells(this.scene);
     this.sparks = new Sparks(this.scene);
@@ -95,6 +97,10 @@ export class Stage {
 
   frame(match, me, dt, time) {
     U.uTime.value = time;
+    if (this.worldV !== world.version) { // a different world was built: redraw the ground, the stones and the colours
+      this.worldV = world.version; applyPalette(world.id);
+      this.terrain.rebuild(); this.stones.rebuild(); this.flora.userData.refill(worldOf(world.id).land.flora);
+    }
     const { sky, cars } = match;
     U.uNight.value.set(sky.night.x, sky.night.y, sky.night.z, sky.nightA);
     U.uUmbra.value.set(sky.umbra.x, sky.umbra.y, sky.umbra.z, sky.umbraA);

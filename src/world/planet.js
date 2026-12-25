@@ -1,6 +1,7 @@
-// The planet: one fixed world. Heights live in a cube-sphere grid that both the
+// The planet. Heights live in a cube-sphere grid that both the
 // renderer and the physics read, so wheels touch exactly what you see.
 import { rng, noise3, fbm, smooth } from './noise.js';
+import { worldOf, DEFAULT_WORLD } from './worlds.js';
 
 export const R = 360;
 export const N = 224; // grid cells per cube face edge
@@ -45,32 +46,29 @@ export const roadDist = (x, y, z) =>
   Math.asin(Math.max(-1, Math.min(1, x * ROAD_AXIS[0] + y * ROAD_AXIS[1] + z * ROAD_AXIS[2]))) * R;
 const roadHeight = (phi) => 3 + 3.5 * Math.sin(phi * 3 + 1) + 2.5 * Math.sin(phi * 7) + 1.6 * Math.sin(phi * 13 + 2);
 
-const rand = rng(90210);
+/** Which world is built right now. version changes on every rebuild, so the renderer can follow. */
+export const world = { id: -1, version: 0 };
+let L = null, rand = null; // the world's land recipe and its dice
 const randDir = () => {
   const z = rand() * 2 - 1, a = rand() * Math.PI * 2, r = Math.sqrt(1 - z * z);
   return [r * Math.cos(a), z, r * Math.sin(a)];
 };
 
 const CRATERS = [];
-while (CRATERS.length < 34) {
-  const d = randDir(), rad = 16 + rand() * rand() * 44;
-  if (Math.abs(roadDist(...d)) < rad + 16) continue;
-  if (CRATERS.some((c) => angle(c.d, d) * R < c.rad + rad + 6)) continue;
-  CRATERS.push({ d, rad, depth: 3 + rad * 0.16 });
-}
 
-function rawHeight(x, y, z) {
-  let h = fbm(x * 2.2 + 5, y * 2.2, z * 2.2, 3) * 26;                       // swells
+function rawHeight(x0, y0, z0) {
+  const x = x0 + L.shift[0], y = y0 + L.shift[1], z = z0 + L.shift[2]; // each world samples a different patch of noise
+  let h = fbm(x * 2.2 + 5, y * 2.2, z * 2.2, 3) * L.swell;                       // swells
   const mask = smooth(-0.08, 0.28, noise3(x * 2.1 + 40, y * 2.1, z * 2.1));   // where the mountains are
   const ridge = 1 - Math.abs(fbm(x * 5 + 9, y * 5, z * 5 + 3, 3)) * 2.6;
-  h += Math.max(0, ridge) ** 2 * 24 * mask;
-  h += fbm(x * 20, y * 20, z * 20, 2) * 2.6 * (0.35 + mask);
+  h += Math.max(0, ridge) ** 2 * L.ridge * mask;
+  h += fbm(x * 20, y * 20, z * 20, 2) * L.grit * (0.35 + mask);
   // Dunes: long parallel waves, good for catching air.
   const dune = smooth(0.05, 0.3, noise3(x * 1.7 - 20, y * 1.7 + 8, z * 1.7)) * (1 - mask);
   const w = x * 34 + noise3(x * 5, y * 5, z * 5) * 5 + z * 18;
-  h += (1 - Math.abs(Math.sin(w))) * 4.2 * dune;
+  h += (1 - Math.abs(Math.sin(w))) * L.dune * dune;
   for (const c of CRATERS) {
-    const dot = x * c.d[0] + y * c.d[1] + z * c.d[2];
+    const dot = x0 * c.d[0] + y0 * c.d[1] + z0 * c.d[2];
     if (dot < 0.97) continue;
     const t = Math.acos(Math.min(1, dot)) * R / c.rad;
     if (t < 1.6) {
@@ -79,13 +77,29 @@ function rawHeight(x, y, z) {
       h = h * (1 - 0.6 * smooth(1.5, 0.7, t)) + bowl + lip;
     }
   }
-  const rd = Math.abs(roadDist(x, y, z));
-  if (rd < 60) h += (roadHeight(roadPhi(x, y, z)) - h) * smooth(60, ROAD_HALF + 2, rd);
+  const rd = Math.abs(roadDist(x0, y0, z0));
+  if (rd < 60) h += (roadHeight(roadPhi(x0, y0, z0)) - h) * smooth(60, ROAD_HALF + 2, rd);
   return h;
 }
 
 export const heights = FACES.map(() => new Float32Array(S * S));
-{
+// Spires: tall stones. By day their shadows are the only cover left.
+export const spires = [];
+// Cold wells: pickups that dump heat.
+export const wells = Array.from({ length: 40 }, () => ({ d: [0, 1, 0] }));
+
+/** Build a world in place. Everything that reads the planet sees the new one. Returns false if it was already built. */
+export function setWorld(id) {
+  const W = worldOf(id);
+  if (world.id === W.id) return false;
+  L = W.land; rand = rng(L.seed);
+  CRATERS.length = 0;
+  for (let guard = 0; CRATERS.length < L.craters && guard < 4000; guard++) {
+    const d = randDir(), rad = 16 + rand() * rand() * 44;
+    if (Math.abs(roadDist(...d)) < rad + 16) continue;
+    if (CRATERS.some((c) => angle(c.d, d) * R < c.rad + rad + 6)) continue;
+    CRATERS.push({ d, rad, depth: (3 + rad * 0.16) * L.pit });
+  }
   const d = [0, 0, 0];
   for (let f = 0; f < 6; f++)
     for (let j = 0; j < S; j++)
@@ -93,6 +107,32 @@ export const heights = FACES.map(() => new Float32Array(S * S));
         gridDir(f, i, j, d);
         heights[f][j * S + i] = rawHeight(d[0], d[1], d[2]);
       }
+  spires.length = 0;
+  const add = (d, h, r, kind) => {
+    const g = heightAt(...d);
+    spires.push({ d, h, r, kind, base: R + g, spin: rand() * 6.28 });
+  };
+  const free = (d, gap) => Math.abs(roadDist(...d)) > ROAD_HALF + 7 && !spires.some((s) => angle(s.d, d) * R < gap + s.r);
+  for (let c = 0; c < L.clusters; c++) {
+    const o = randDir(), n = 3 + (rand() * 5 | 0);
+    for (let i = 0; i < n; i++) {
+      const p = randDir(), spread = 0.05 + rand() * 0.11;
+      const d = norm([o[0] + p[0] * spread, o[1] + p[1] * spread, o[2] + p[2] * spread]);
+      if (free(d, 13)) add(d, (20 + rand() * rand() * 46) * L.tall, 2.6 + rand() * 2.8, 0);
+    }
+  }
+  for (let i = 0; i < L.loners; i++) {
+    const d = randDir();
+    if (free(d, 24)) add(d, (12 + rand() * 24) * L.tall, 2 + rand() * 2, 0);
+  }
+  for (let i = 0; i < 14; i++) { // causeway gates come in pairs
+    const phi = i / 14 * Math.PI * 2 + 0.1;
+    add(roadPoint(phi, (ROAD_HALF + 3.2) / R), 21, 1.9, 1);
+    add(roadPoint(phi, -(ROAD_HALF + 3.2) / R), 21, 1.9, 1);
+  }
+  for (let i = 0; i < wells.length; i++) wells[i].d = norm(roadPoint(i / wells.length * Math.PI * 2 + (rand() - 0.5) * 0.1, (rand() - 0.5) * 1.5));
+  world.id = W.id; world.version++;
+  return true;
 }
 
 /** Terrain height above R along a direction (need not be normalised). */
@@ -129,39 +169,10 @@ export function normalAt(x, y, z, out, e = 1.6) {
   return out.set(nx * l, ny * l, nz * l);
 }
 
-// Spires: tall stones. By day their shadows are the only cover left.
-export const spires = [];
-{
-  const add = (d, h, r, kind) => {
-    const g = heightAt(...d);
-    spires.push({ d, h, r, kind, base: R + g, spin: rand() * 6.28 });
-  };
-  const free = (d, gap) => Math.abs(roadDist(...d)) > ROAD_HALF + 7 && !spires.some((s) => angle(s.d, d) * R < gap + s.r);
-  for (let c = 0; c < 26; c++) { // clusters
-    const o = randDir(), n = 3 + (rand() * 5 | 0);
-    for (let i = 0; i < n; i++) {
-      const p = randDir(), spread = 0.05 + rand() * 0.11;
-      const d = norm([o[0] + p[0] * spread, o[1] + p[1] * spread, o[2] + p[2] * spread]);
-      if (free(d, 13)) add(d, 20 + rand() * rand() * 46, 2.6 + rand() * 2.8, 0);
-    }
-  }
-  for (let i = 0; i < 90; i++) { // loners
-    const d = randDir();
-    if (free(d, 24)) add(d, 12 + rand() * 24, 2 + rand() * 2, 0);
-  }
-  for (let i = 0; i < 14; i++) { // causeway gates come in pairs
-    const phi = i / 14 * Math.PI * 2 + 0.1;
-    add(roadPoint(phi, (ROAD_HALF + 3.2) / R), 21, 1.9, 1);
-    add(roadPoint(phi, -(ROAD_HALF + 3.2) / R), 21, 1.9, 1);
-  }
-}
-
-// Cold wells: pickups that dump heat.
-export const wells = [];
-for (let i = 0; i < 40; i++) wells.push({ d: norm(roadPoint(i / 40 * Math.PI * 2 + (rand() - 0.5) * 0.1, (rand() - 0.5) * 1.5)) });
-
 export function angle(a, b) {
   return Math.acos(Math.max(-1, Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])));
 }
 export function norm(a) { const l = 1 / Math.hypot(...a); return [a[0] * l, a[1] * l, a[2] * l]; }
 export function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+
+setWorld(DEFAULT_WORLD);

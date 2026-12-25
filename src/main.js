@@ -9,7 +9,9 @@ import { Stage } from './render/stage.js';
 import { UI } from './ui.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
-import { Net, makeCode } from './net/net.js';
+import { Net, makeCode, isCode } from './net/net.js';
+import { BODY_NAMES, BODY_NOTES } from './render/cars.js';
+import { WORLDS, DEFAULT_WORLD, worldOf } from './world/worlds.js';
 
 const $ = (s) => document.querySelector(s);
 const Q = new URLSearchParams(location.search);
@@ -25,7 +27,14 @@ const ui = new UI(), input = new Input(), sound = new Sound();
 const load = (k, d) => { try { return localStorage.getItem(k) ?? d; } catch { return d; } };
 const save = (k, v) => { try { localStorage.setItem(k, v); } catch { /* private window */ } };
 
-const S = { playing: false, online: false, me: null, room: null, wins: 0, booted: false };
+const S = { playing: false, online: false, me: null, room: null, wins: 0, booted: false, invite: null };
+// What the player picked in the menu: car body, paint and world.
+const clampInt = (v, n, d) => { v = parseInt(v, 10); return v >= 0 && v < n ? v : d; };
+const pick = {
+  b: clampInt(Q.get('car') ?? load('ld-b', 0), BODY_NAMES.length, 0),
+  c: clampInt(load('ld-c', (Math.random() * 8) | 0), 8, 0),
+  w: clampInt(Q.get('world') ?? load('ld-w', DEFAULT_WORLD), WORLDS.length, DEFAULT_WORLD),
+};
 let net = null, match, acc = 0;
 const clock0 = performance.now() / 1000;
 const now = () => (S.online ? net.now() : performance.now() / 1000 - clock0 + 1000);
@@ -33,7 +42,7 @@ const now = () => (S.online ? net.now() : performance.now() / 1000 - clock0 + 10
 // ---------- match wiring ----------
 function newMatch() {
   match = new Match({ now, emit: (ev) => S.online && net.event(ev), on });
-  window.__ld = { match, stage, S, get net() { return net; }, sound };
+  window.__ld = { match, stage, S, pick, get net() { return net; }, sound };
 }
 const mine = (id) => S.me && S.me.id === id;
 const near = (p) => S.me ? Math.max(0, 1 - p.distanceTo(S.me.pos) / 110) : 0;
@@ -80,7 +89,9 @@ function finish({ winner }) {
 function publish(r) { match.setRound(r); if (S.online) net.setRound(r).catch(() => {}); endCheck(); }
 function startRound() {
   fillBots();
-  publish({ n: match.round.n + 1, seed: (Math.random() * 1e9) | 0, startAt: now() + COUNT, first: match.pickFirst() });
+  // A world keeps its planet from round to round. A new one gets the planet its first driver picked.
+  const w = match.round.n ? match.round.w ?? DEFAULT_WORLD : pick.w;
+  publish({ n: match.round.n + 1, seed: (Math.random() * 1e9) | 0, startAt: now() + COUNT, first: match.pickFirst(), w });
 }
 function fillBots() {
   let humans = 0; for (const c of match.cars.values()) if (!c.bot) humans++;
@@ -90,7 +101,7 @@ function fillBots() {
     if (i < want && !has) addBot(i, true); else if (i >= want && has) match.remove(id);
   }
 }
-function addBot(i, local) { return match.add({ id: 'bot' + i, name: BOT_NAMES[i], bot: true, local, color: (i * 3 + 1) % 8, body: i % 3 }); }
+function addBot(i, local) { return match.add({ id: 'bot' + i, name: BOT_NAMES[i], bot: true, local, color: (i * 3 + 1) % 8, body: (i * 5 + 2) % BODY_NAMES.length }); }
 function referee() {
   const host = !S.online || net.host;
   if (host !== match.isHost) {
@@ -184,11 +195,23 @@ function moveRemotes(dt) {
 }
 
 // ---------- joining and leaving ----------
-const profile = () => ({ n: ($('#name').value.trim() || 'Nobody').slice(0, 14), c: +(document.querySelector('[name=c]:checked')?.value ?? 0), b: +(document.querySelector('[name=b]:checked')?.value ?? 0) });
+const profile = () => ({ n: ($('#name').value.trim() || 'Nobody').slice(0, 14), c: pick.c, b: pick.b });
+// A private world is reached by its link. Nobody finds it by pressing Drive.
+const inviteLink = (code) => `${location.origin}${location.pathname}?join=${code}`;
+const setUrl = (code) => { const q = new URLSearchParams(location.search); code ? q.set('join', code) : q.delete('join'); const s = q.toString(); history.replaceState(null, '', location.pathname + (s ? '?' + s.replace(/=(?=&|$)/g, '') : '')); };
+async function share(quiet) {
+  const url = inviteLink(S.room);
+  try {
+    if (!quiet && input.coarse && navigator.share) { await navigator.share({ title: 'LAST DARK', text: 'Outrun the sun with me.', url }); return; }
+    await navigator.clipboard.writeText(url);
+    if (!quiet) ui.feed('Invite link copied. Send it to your friends.', 's');
+    return true;
+  } catch (e) { if (e?.name !== 'AbortError' && !quiet) prompt('Send this link to your friends:', url); }
+}
 const within = (p, sec) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timed out')), sec * 1000))]);
 async function enter(how, code) {
   const p = profile(), st = $('#status');
-  save('ld-name', p.n); save('ld-c', p.c); save('ld-b', p.b);
+  save('ld-name', p.n); save('ld-c', p.c); save('ld-b', p.b); save('ld-w', pick.w);
   sound.start();
   document.querySelectorAll('#form button').forEach((b) => (b.disabled = true));
   try {
@@ -201,14 +224,15 @@ async function enter(how, code) {
       newMatch(); match.isHost = false; id = net.uid;
       S.me = match.add({ id, name: p.n, color: p.c, body: p.b });
       const pos = roomSpawn(); S.me.pos.copy(pos);
-      if (how === 'quick') S.room = await within(net.quick(p), 12);
-      else { S.room = code; if (!(await within(net.join(code, p, false), 12))) throw new Error('That world is full. Eight cars is the limit.'); }
+      if (how === 'quick') S.room = await within(net.quick(p, pick.w), 12);
+      else { S.room = code; if (!(await within(net.join(code, p, false, pick.w), 12))) throw new Error('That world is full. Eight cars is the limit.'); }
       S.priv = how !== 'quick';
-      if (S.priv) history.replaceState(null, '', `${location.pathname}${location.search}#${code}`);
+      if (S.priv) setUrl(code);
     } else {
-      S.online = false; newMatch(); S.room = null; endN = -1;
+      S.online = false; S.priv = false; newMatch(); S.room = null; endN = -1;
       S.me = match.add({ id, name: p.n, color: p.c, body: p.b });
     }
+    $('#share').hidden = !S.priv;
     S.me.auto = Q.has('auto');
     S.playing = true; stage.mode = 'chase'; input.enabled = true;
     document.body.classList.add('playing'); $('#hud').hidden = false; $('#pad').hidden = !input.coarse; document.activeElement?.blur();
@@ -229,26 +253,67 @@ const roomSpawn = () => match.sky.night.clone().multiplyScalar(R + 30);
 async function leave() {
   if (!S.playing) return;
   S.playing = false; input.enabled = false; document.body.classList.remove('playing'); $('#hud').hidden = true; $('#pad').hidden = true;
-  if (S.online) { const n = net; S.online = false; n.leave(); history.replaceState(null, '', location.pathname + location.search); }
+  if (S.online) { const n = net; S.online = false; n.leave(); }
+  if (S.priv) { S.priv = false; setInvite(null); }
   attract();
 }
 // Behind the menu, bots play a real round on a real planet.
 function attract() {
   S.me = null; S.online = false; stage.mode = 'orbit'; endN = -1;
   newMatch(); fillBots();
-  match.setRound({ n: 1, seed: (Math.random() * 1e9) | 0, startAt: now() - 1, first: match.pickFirst() });
+  match.setRound({ n: 1, seed: (Math.random() * 1e9) | 0, startAt: now() - 1, first: match.pickFirst(), w: pick.w });
+}
+
+// ---------- the menu: car, paint, world, friends ----------
+// The showroom loads after the game, so a problem with it can never block the menu.
+let garage = null;
+import('./render/garage.js').then((m) => { garage = new m.Garage($('#car')); garage.set(pick.b, pick.c); }).catch((e) => { console.warn('garage', e); $('#car').hidden = true; });
+function showCar() {
+  $('#carname').textContent = BODY_NAMES[pick.b]; $('#carnote').textContent = BODY_NOTES[pick.b];
+  garage?.set(pick.b, pick.c);
+}
+function turnCar(d) { pick.b = (pick.b + d + BODY_NAMES.length) % BODY_NAMES.length; save('ld-b', pick.b); showCar(); }
+function showWorld() {
+  const w = worldOf(pick.w);
+  $('#worldnote').textContent = w.note; document.body.dataset.world = w.name.toLowerCase();
+}
+/** Arriving by a friend's link changes what Drive does. */
+function setInvite(code) {
+  S.invite = code; setUrl(code);
+  $('#invited').hidden = !code; $('#worlds').hidden = $('#worldnote').hidden = !!code; document.querySelector('.private').hidden = !!code || !Net.available(Q);
+  $('#play').classList.toggle('invite', !!code);
+  $('#play').innerHTML = code ? `<b>Join friends</b><i>private world ${code}</i>` : '<b>Drive</b><i>with anyone online</i>';
 }
 
 $('#name').value = load('ld-name', '');
-(document.querySelector(`[name=c][value="${load('ld-c', (Math.random() * 8) | 0)}"]`) ?? document.querySelector('[name=c]')).checked = true;
-(document.querySelector(`[name=b][value="${load('ld-b', 0)}"]`) ?? document.querySelector('[name=b]')).checked = true;
-$('#form').addEventListener('submit', (e) => { e.preventDefault(); const c = location.hash.slice(1).toUpperCase(); /^[A-Z]{4}$/.test(c) ? enter('join', c) : enter('quick'); });
-$('#join').addEventListener('click', () => { const c = $('#code').value.trim().toUpperCase(); if (/^[A-Z]{4}$/.test(c)) enter('join', c); else { $('#status').textContent = 'Type the four-letter code your friend sent you.'; $('#code').focus(); } });
-$('#make').addEventListener('click', () => enter('join', makeCode()));
+document.querySelector(`[name=c][value="${pick.c}"]`).checked = true;
+document.querySelector(`[name=w][value="${pick.w}"]`).checked = true;
+$('#paints').addEventListener('change', (e) => { pick.c = +e.target.value; save('ld-c', pick.c); showCar(); });
+$('#worlds').addEventListener('change', (e) => { pick.w = +e.target.value; save('ld-w', pick.w); showWorld(); if (!S.playing) attract(); });
+$('#prev').addEventListener('click', () => turnCar(-1)); $('#next').addEventListener('click', () => turnCar(1));
+$('#form').addEventListener('submit', (e) => { e.preventDefault(); S.invite ? enter('join', S.invite) : enter('quick'); });
+$('#join').addEventListener('click', () => { const c = $('#code').value.trim().toUpperCase(); if (isCode(c)) enter('join', c); else { $('#status').textContent = 'Type the code your friend sent you, or open their link.'; $('#code').focus(); } });
+// Friends only: a fresh private world. The link is copied while the click still counts as yours.
+$('#make').addEventListener('click', async () => {
+  const code = makeCode(6); S.room = code;
+  const copied = await share(true);
+  await enter('join', code);
+  if (S.playing && S.priv) ui.feed(copied ? 'Invite link copied. Send it to your friends.' : 'Press "Copy invite link" to bring your friends in.', 's');
+});
+$('#share').addEventListener('click', () => share());
+$('#decline').addEventListener('click', () => { setInvite(null); $('#status').textContent = ''; });
 $('#quit').addEventListener('click', leave);
-addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; if (e.code === 'Escape') leave(); if (e.code === 'KeyM') sound.mute(!sound.muted); });
+addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.code === 'Escape') leave(); if (e.code === 'KeyM') sound.mute(!sound.muted);
+  if (!S.playing && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) turnCar(e.code === 'ArrowLeft' ? -1 : 1);
+});
 addEventListener('contextmenu', (e) => { if (S.playing) e.preventDefault(); });
-if (/^#[A-Za-z]{4}$/.test(location.hash)) { $('#code').value = location.hash.slice(1).toUpperCase(); $('#status').textContent = 'A friend is waiting. Pick a car and press Drive.'; }
+showCar(); showWorld();
+{ // an invite link looks like ?join=CODE. Older links used #CODE.
+  const c = (Q.get('join') ?? location.hash.slice(1)).toUpperCase();
+  if (isCode(c) && Net.available(Q)) { if (location.hash) history.replaceState(null, '', location.pathname + location.search); setInvite(c); }
+}
 if (!Net.available(Q)) { document.querySelector('.private').hidden = true; $('#status').textContent = 'Online play is not connected yet. You will drive against bots.'; }
 
 // A hidden tab stops driving, so it steps out of the world until it is back.
@@ -299,9 +364,10 @@ function tick(dt, time) {
   if (S.playing) {
     beats(match.T);
     const d = S.online ? net.stats() : null;
-    ui.update(match, S.me, d ? `World <b>${d.room}</b>, ${d.players} online` : 'Practice world');
+    ui.update(match, S.me, d ? (S.priv ? `Private world <b>${d.room}</b>, ${d.players} here` : `${match.world.name} <b>${d.room}</b>, ${d.players} online`) : `Practice on ${match.world.name}`);
     ui.way(match, S.me);
   }
+  else garage?.frame(dt, time);
   sound.update(S.me, match, S.playing);
   stage.tune(dt);
 }

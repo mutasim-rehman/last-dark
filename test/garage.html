@@ -1,0 +1,31 @@
+<!doctype html>
+<!-- Dev only. One car: ?b=0&c=4&a=0.7   Every car from two sides: ?sheet&c=4 -->
+<meta charset="utf-8"><title>Garage</title>
+<style>html,body{margin:0;height:100%;background:radial-gradient(120% 90% at 30% 40%,#16202e,#060b12);overflow:hidden}
+#g{position:fixed;left:0;top:0;width:100%;height:100%}#s{position:fixed;left:0;top:0;display:none}</style>
+<canvas id="g"></canvas><canvas id="s"></canvas>
+<script type="module">
+import { Garage } from '/src/render/garage.js';
+import { BODY_NAMES, BODY_NOTES } from '/src/render/cars.js';
+const Q = new URLSearchParams(location.search), cv = document.querySelector('#g'), g = new Garage(cv);
+window.__g = g; window.__ready = false;
+if (Q.has('sheet')) {
+  // Draw each car twice into one picture, so a single screenshot shows them all.
+  const W = +(Q.get('w') ?? 640), H = +(Q.get('h') ?? 400), only = Q.get('b'), list = only !== null ? [+only] : BODY_NAMES.map((_, i) => i), ang = (Q.get('a') ?? '0.75,3.75').split(',').map(Number);
+  cv.style.width = W + 'px'; cv.style.height = H + 'px';
+  const s = document.querySelector('#s'), cols = ang.length; s.width = W * cols; s.height = H * list.length; s.style.display = 'block'; s.style.width = s.width + 'px';
+  const x = s.getContext('2d'); g.auto = false; x.fillStyle = '#0b121c'; x.fillRect(0, 0, s.width, s.height);
+  list.forEach((b, row) => ang.forEach((a, col) => {
+    g.set(b, +(Q.get('c') ?? (b * 3 + 1) % 8)); g.angle = a; g.vel = 0; g.frame(0.016, 1);
+    x.drawImage(cv, col * W, row * H, W, H);
+    x.fillStyle = '#f6e8d2'; x.font = '600 16px sans-serif'; x.fillText(`${b} ${BODY_NAMES[b]}: ${BODY_NOTES[b]}`, col * W + 12, row * H + 22);
+  }));
+  cv.style.display = 'none'; window.__ready = true;
+} else {
+  g.set(+(Q.get('b') ?? 0), +(Q.get('c') ?? 4));
+  if (Q.has('a')) { g.angle = +Q.get('a'); g.auto = false; g.vel = 0; }
+  let last = performance.now();
+  const loop = (ms) => { requestAnimationFrame(loop); g.frame(Math.min(0.1, (ms - last) / 1000), ms / 1000); last = ms; window.__ready = true; };
+  requestAnimationFrame(loop);
+}
+</script>

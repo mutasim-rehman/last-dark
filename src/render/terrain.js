@@ -21,14 +21,14 @@ void main(){
   n=normalize(n+bump*.28*near);
 
   // Day ground: bleached clay, rust on the slopes.
-  vec3 day=mix(vec3(.80,.50,.29),vec3(.93,.76,.55),smoothstep(-6.,16.,h+fine*8.));
-  day=mix(day,vec3(.56,.21,.12),smoothstep(.06,.32,slope)*(.6+.5*fine));
+  vec3 day=mix(P_dayLo,P_dayHi,smoothstep(-6.,16.,h+fine*8.));
+  day=mix(day,P_slope,smoothstep(.06,.32,slope)*(.6+.5*fine));
   day*=.72+.5*fine;
-  vec3 night=mix(vec3(.20,.42,.50),vec3(.42,.36,.60),smoothstep(.35,.65,big))*(.6+.7*fine);
+  vec3 night=mix(P_ngtA,P_ngtB,smoothstep(.35,.65,big))*(.6+.7*fine);
 
   // Night ground: contour lines and slow veins of living light.
   float ct=line(h/2.6,.012)*.55+line(h/13.,.010)*1.1;
-  vec3 tint=mix(vec3(.03,.42,.36),vec3(.20,.16,.72),smoothstep(.38,.62,big));
+  vec3 tint=mix(P_tintA,P_tintB,smoothstep(.38,.62,big));
   float breathe=.65+.35*sin(uTime*.7+big*18.);
   vec3 glow=tint*ct*.75*breathe;
   float v1=abs(vn(vW*.16+3.)-.5), v2=abs(vn(vW*.16+vec3(0,uTime*.02,9.))-.5);
@@ -42,11 +42,11 @@ void main(){
   if(road>0.){
     float s=atan(dot(u,ROAD_V),dot(u,ROAD_U))*PR;
     float slab=max(line(s/9.,.012),line(dU/6.+.5,.012));
-    day=mix(day,vec3(.50,.36,.30)*(.8+.35*vn(vec3(floor(s/9.),floor(dU/6.+.5),1.)*7.))*(1.-slab*.5),road);
+    day=mix(day,mix(vec3(.50,.36,.30),P_dayLo,.5)*(.8+.35*vn(vec3(floor(s/9.),floor(dU/6.+.5),1.)*7.))*(1.-slab*.5),road);
     night=mix(night,vec3(.12,.15,.20),road);
     float edge=smoothstep(.34,.1,abs(abs(dU)-ROAD_HALF+.9));
     float dash=smoothstep(.3,.12,abs(dU))*step(.45,fract(s/9.));
-    glow=mix(glow,vec3(1.,.52,.16)*(edge*.75+dash*1.1)+vec3(.03,.05,.07)*slab,road);
+    glow=mix(glow,P_roadGlow*(edge*.75+dash*1.1)+vec3(.03,.05,.07)*slab,road);
     n=normalize(mix(n,normalize(vN),road*.8));
   }
 
@@ -58,8 +58,8 @@ void main(){
   if(band>0.){
     float cr=abs(vn(vW*.42)-.5)*2.; cr=min(cr,abs(vn(vW*.9+30.)-.5)*2.6);
     float fl=.7+.5*sin(uTime*3.+big*40.+fine*20.);
-    c+=vec3(2.6,.42,.05)*smoothstep(.10,.0,cr)*band*fl*1.15*(1.-road*.6);
-    c+=vec3(1.,.16,.02)*band*fine*.32;
+    c+=P_burn*smoothstep(.10,.0,cr)*band*fl*1.15*(1.-road*.6);
+    c+=P_burn*.38*band*fine*.32;
   }
   gl_FragColor=vec4(fogIt(c,vW,L.e),1.);
 }`;
@@ -74,8 +74,7 @@ export function buildTerrain(scene) {
   }
   const index = new THREE.BufferAttribute(new Uint16Array(idx), 1);
   const d = [0, 0, 0], nn = new THREE.Vector3();
-  for (let f = 0; f < 6; f++) for (let cy = 0; cy < C; cy++) for (let cx = 0; cx < C; cx++) {
-    const pos = new Float32Array((K + 1) ** 2 * 3), nor = new Float32Array(pos.length);
+  const fill = (f, cx, cy, pos, nor) => {
     let o = 0;
     for (let j = 0; j <= K; j++) for (let i = 0; i <= K; i++, o += 3) {
       const gi = cx * K + i, gj = cy * K + j;
@@ -85,6 +84,10 @@ export function buildTerrain(scene) {
       normalAt(d[0], d[1], d[2], nn, 2.2);
       nor[o] = nn.x; nor[o + 1] = nn.y; nor[o + 2] = nn.z;
     }
+  };
+  for (let f = 0; f < 6; f++) for (let cy = 0; cy < C; cy++) for (let cx = 0; cx < C; cx++) {
+    const pos = new Float32Array((K + 1) ** 2 * 3), nor = new Float32Array(pos.length);
+    fill(f, cx, cy, pos, nor);
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
@@ -94,11 +97,17 @@ export function buildTerrain(scene) {
     m.matrixAutoUpdate = false;
     m.userData.dir = g.boundingSphere.center.clone().normalize();
     m.userData.ang = g.boundingSphere.radius / R;
-    m.layers.enable(1);
+    m.layers.enable(1); m.userData.at = [f, cx, cy];
     scene.add(m); chunks.push(m);
   }
   const cu = new THREE.Vector3();
   return {
+    rebuild() { // the world changed: same grid, new heights
+      for (const m of chunks) {
+        const { position: p, normal: n } = m.geometry.attributes;
+        fill(...m.userData.at, p.array, n.array); p.needsUpdate = n.needsUpdate = true; m.geometry.computeBoundingSphere();
+      }
+    },
     cull(cam) { // hide what is over the horizon
       const r = cam.position.length();
       cu.copy(cam.position).normalize();
@@ -146,35 +155,38 @@ export function buildStones(scene) {
       centroid varying vec3 vW,vN,vL; varying float vId;
       void main(){
         vec3 n=normalize(vN), u=normalize(vW); float f=fbm(vW*.5);
-        vec3 day=mix(vec3(.52,.26,.18),vec3(.86,.66,.48),f+vL.y*.3);
-        vec3 night=mix(vec3(.16,.26,.36),vec3(.30,.26,.46),f);
+        vec3 day=mix(mix(P_slope,P_dayLo,.22),P_dayHi*.92,f+vL.y*.3);
+        vec3 night=mix(P_ngtA,P_ngtB,f)*.75;
         // Carved bands that only read at night.
         float a=atan(vL.z,vL.x)*3.1831*.5, y=vL.y*(9.+vId*6.);
         float col=floor(a*1.2), cell=h31(vec3(floor(y),col,floor(vId*99.)));
         float gx=abs(fract(a*1.2)-.5), gy=abs(fract(y)-.5);
         float rune=smoothstep(.07,.03,gx)*step(.35,cell)+smoothstep(.07,.03,abs(gx-.22))*step(.72,cell)+smoothstep(.05,.02,gy)*step(gx,.24)*step(.55,cell);
         float ring=smoothstep(.06,.0,abs(fract(y*.25)-.5));
-        vec3 tint=mix(vec3(.05,.75,.62),vec3(.42,.28,1.),step(.5,vId));
+        vec3 tint=mix(P_tintA*1.8,P_tintB*1.4,step(.5,vId));
         float sweep=pow(.5+.5*sin(uTime*1.1-vL.y*7.+vId*40.),6.);
         vec3 glow=tint*(rune*(.22+1.9*sweep)+ring*.35*sweep)*smoothstep(1.,.75,vL.y);
         Lit L=light(vW,n,day*(.6+.6*f),night,glow,.5+.5*smoothstep(0.,.25,vL.y));
         vec3 c=L.col; vec3 s=sunDirAt(u);
         vec3 V=normalize(cameraPosition-vW);
-        c+=vec3(2.4,1.1,.4)*pow(1.-max(dot(n,V),0.),3.)*pow(max(dot(-V,s),0.),3.)*L.e*uPower; // backlit rim
-        float g=darkGap(u); c+=vec3(2.2,.35,.05)*smoothstep(-6.,4.,g)*smoothstep(40.,6.,g)*smoothstep(.12,0.,abs(vn(vW*.8)-.5));
+        c+=(P_sunLow+P_sunHigh)*.43*pow(1.-max(dot(n,V),0.),3.)*pow(max(dot(-V,s),0.),3.)*L.e*uPower; // backlit rim
+        float g=darkGap(u); c+=P_burn*.85*smoothstep(-6.,4.,g)*smoothstep(40.,6.,g)*smoothstep(.12,0.,abs(vn(vW*.8)-.5));
         gl_FragColor=vec4(fogIt(c,vW,L.e),1.);
       }`,
   });
-  const M = new THREE.Matrix4();
+  const M = new THREE.Matrix4(), shapes = [make(6, 5, 0.22), make(4, 3, 0.05)], live = [];
+  const put = (mesh) => { mesh.frustumCulled = false; mesh.layers.enable(1); scene.add(mesh); live.push(mesh); };
+  const g = new THREE.BoxGeometry(1, 1, 1).toNonIndexed(); g.computeVertexNormals(); g.translate(0, 0.5, 0);
+  const rebuild = () => {
+  for (const m of live.splice(0)) { scene.remove(m); m.dispose(); }
   for (const kind of [0, 1]) {
     const list = spires.filter((s) => s.kind === kind);
-    const mesh = new THREE.InstancedMesh(kind ? make(4, 3, 0.05) : make(6, 5, 0.22), mat, list.length);
+    const mesh = new THREE.InstancedMesh(shapes[kind], mat, list.length);
     list.forEach((s, i) => mesh.setMatrixAt(i, instMatrix(s.d, s.base - 1, s.spin, s.r, s.h, s.r, M)));
-    mesh.frustumCulled = false; mesh.layers.enable(1); scene.add(mesh);
+    put(mesh);
   }
   // Lintels over the gates.
   const gates = spires.filter((s) => s.kind === 1), n = gates.length / 2;
-  const g = new THREE.BoxGeometry(1, 1, 1).toNonIndexed(); g.computeVertexNormals(); g.translate(0, 0.5, 0);
   const lint = new THREE.InstancedMesh(g, mat, n);
   for (let i = 0; i < n; i++) {
     const a = new THREE.Vector3().fromArray(gates[i * 2].d).multiplyScalar(gates[i * 2].base + 18.4);
@@ -184,7 +196,10 @@ export function buildStones(scene) {
     M.makeBasis(x.multiplyScalar(len + 6), y.multiplyScalar(2.6), z.multiplyScalar(3)).setPosition(a.add(b).multiplyScalar(0.5));
     lint.setMatrixAt(i, M);
   }
-  lint.frustumCulled = false; lint.layers.enable(1); scene.add(lint);
+  put(lint);
+  };
+  rebuild();
+  return { rebuild };
 }
 
 /** Lantern reeds: they open in the dark and burn off when dawn reaches them. */
@@ -196,9 +211,12 @@ export function buildFlora(scene, count) {
   pos.set(a.attributes.position.array); pos.set(b.attributes.position.array, a.attributes.position.array.length);
   const g = new THREE.InstancedBufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  const aBase = new THREE.InstancedBufferAttribute(new Float32Array(count * 3), 3), aPrm = new THREE.InstancedBufferAttribute(new Float32Array(count * 4), 4);
+  g.setAttribute('aBase', aBase); g.setAttribute('aPrm', aPrm);
+  const refill = (density = 1) => {
   const r = rng(4242), base = [], prm = [];
   let guard = 0;
-  while (base.length / 3 < count && guard++ < count * 40) {
+  while (base.length / 3 < count - 8 && guard++ < count * 40) {
     const z = r() * 2 - 1, t = r() * 6.2832, q = Math.sqrt(1 - z * z), d = [q * Math.cos(t), z, q * Math.sin(t)];
     if (noise3(d[0] * 7 + 3, d[1] * 7, d[2] * 7) < 0.1 || Math.abs(roadDist(...d)) < ROAD_HALF + 2) continue;
     const n = 2 + (r() * 6 | 0);
@@ -210,9 +228,11 @@ export function buildFlora(scene, count) {
       prm.push(1 + r() * r() * 3.2, r() * 6.28, noise3(d[0] * 3, d[1] * 3 + 9, d[2] * 3) * 0.9 + 0.5, r());
     }
   }
-  g.setAttribute('aBase', new THREE.InstancedBufferAttribute(new Float32Array(base), 3));
-  g.setAttribute('aPrm', new THREE.InstancedBufferAttribute(new Float32Array(prm), 4));
-  g.instanceCount = base.length / 3;
+  aBase.array.set(base.slice(0, count * 3)); aPrm.array.set(prm.slice(0, count * 4)); aBase.needsUpdate = aPrm.needsUpdate = true;
+  // Clumps are laid down in a fixed order, so drawing fewer thins every region evenly enough.
+  g.instanceCount = Math.floor(Math.min(count, base.length / 3) * density);
+  };
+  refill();
   const m = new THREE.Mesh(g, new THREE.ShaderMaterial({
     uniforms: U, side: THREE.DoubleSide,
     vertexShader: /* glsl */`
@@ -234,9 +254,9 @@ export function buildFlora(scene, count) {
         float w=mix(.6,1.,open)*(1.+aPrm.x*.18)*(1.+hot*.25*step(1.,y));
         vec3 p=aBase+u*(position.y*H)+(x*position.x+z*position.z)*w+bend*H;
         if(dist>240.) p=aBase;
-        vec3 tint=mix(vec3(.04,.95,.70),mix(vec3(.25,.35,1.6),vec3(1.5,.30,.75),step(.72,aPrm.z)),smoothstep(.35,.6,aPrm.z));
+        vec3 tint=mix(P_tintA*2.3+vec3(0.,0.,-.12),mix(P_tintB*2.2,P_floraC,step(.72,aPrm.z)),smoothstep(.35,.6,aPrm.z));
         float tip=smoothstep(.7,1.,y);
-        vC=tint*(tip*(1.1+.5*sin(uTime*1.7+aPrm.y*7.)+hot*2.2)+.07*y)*open + vec3(3.,.5,.06)*burn*(.4+tip);
+        vC=tint*(tip*(1.1+.5*sin(uTime*1.7+aPrm.y*7.)+hot*2.2)+.07*y)*open + P_burn*1.15*burn*(.4+tip);
         vC+=vec3(.16,.09,.07)*smoothstep(6.,26.,gap);
         vW=p; vE=expo(u);
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
@@ -245,6 +265,7 @@ export function buildFlora(scene, count) {
       varying vec3 vC,vW; varying float vE; void main(){ gl_FragColor=vec4(fogIt(vC,vW,vE),1.); }`,
   }));
   m.frustumCulled = false; scene.add(m);
+  m.userData.refill = refill;
   return m;
 }
 

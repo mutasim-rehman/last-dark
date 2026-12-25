@@ -1,6 +1,7 @@
 import { roadPoint } from './world/planet.js';
 import { T_ECLIPSE, T_END } from './world/sun.js';
-import { PAINTS, BODY_NAMES } from './render/cars.js';
+import { PAINTS } from './render/cars.js';
+import { WORLDS } from './world/worlds.js';
 import { FLARE_COST } from './sim/match.js';
 import { Vector3 } from 'three';
 const $ = (s) => document.querySelector(s);
@@ -22,7 +23,7 @@ export class UI {
     this.hud = $('#hud'); this.sayT = 0; this.said = {}; this.bigT = 0; this.gT = 0; this.bT = 0;
     this.gx = $('#globe').getContext('2d'); this.img = new ImageData(58, 58);
     this.tmp = document.createElement('canvas'); this.tmp.width = this.tmp.height = 58;
-    BODY_NAMES.forEach((n, i) => $('#bodies').insertAdjacentHTML('beforeend', `<label><input type="radio" name="b" value="${i}"><span>${n}</span></label>`));
+    WORLDS.forEach((w) => $('#worlds').insertAdjacentHTML('beforeend', `<label><input type="radio" name="w" value="${w.id}"><span><b>${w.name}</b><i>${w.level}</i></span></label>`));
     PAINTS.forEach((p, i) => $('#paints').insertAdjacentHTML('beforeend', `<label title="Paint ${i + 1}"><input type="radio" name="c" value="${i}" aria-label="Paint ${i + 1}"><span style="--p:${p}"></span></label>`));
   }
   say(kind, every = 0) {

@@ -9,7 +9,7 @@ for (let seed = S0; seed < S0 + N; seed++) {
     if (e === 'event' && x.k === 'flare') flares++;
     if (e === 'event' && x.k === 'die') { const w = x.sw ? 'swap' : x.by ? 'assist' : 'sun'; all[w]++; log.push(`${x.t.toFixed(0)}${w[0] + w[1]}`); } } });
   for (let i = 0; i < 7; i++) m.add({ id: 'bot' + i, name: BOT_NAMES[i], bot: true });
-  m.setRound({ n: seed, seed, startAt: 0, first: m.pickFirst() });
+  m.setRound({ n: seed, seed, startAt: 0, first: m.pickFirst(), w: process.env.W === undefined ? undefined : +process.env.W });
   while (!fin && t < 200) { t += 1 / 60; m.step(1 / 60);
     if (t < 90) for (const c of m.cars.values()) if (c.state === 'runner') { k++; exp += c.exposure > .1; minCh += c.charge; maxHeat += c.heat; let d = 1e9; for (const o of m.cars.values()) if (o !== c) d = Math.min(d, o.pos.distanceTo(c.pos)); near += d; } }
   len += fin?.T ?? 200;

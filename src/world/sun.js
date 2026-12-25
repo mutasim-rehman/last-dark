@@ -3,6 +3,7 @@
 import { Vector3 } from 'three';
 import { R, roadPoint, heightAt, spires } from './planet.js';
 import { rng, smooth } from './noise.js';
+import { worldOf } from './worlds.js';
 
 export const T_ECLIPSE = 92;   // the moon's shadow lands
 export const T_COLLAPSE = 116; // the night is gone
@@ -18,8 +19,10 @@ export class Sky {
     this.reset(seed);
     this.update(0);
   }
-  reset(seed) {
+  /** rule: the world's difficulty (see worlds.js). Clients must agree on it, so it travels with the round. */
+  reset(seed, rule = worldOf().rule) {
     const r = rng(seed * 7919 + 13);
+    this.rule = rule;
     this.seed = seed;
     this.phi0 = r() * Math.PI * 2;
     this.dir = r() < 0.5 ? -1 : 1;
@@ -28,7 +31,7 @@ export class Sky {
   // Angle travelled along the Meridian by time T. Speed ramps from 0.036 to 0.085 rad/s.
   travel(T) {
     const t = clamp(T, 0, 100), a = 0.036, b = 0.085;
-    return a * T + (b - a) * (t * t / 200) + (T > 100 ? (b - a) * (T - 100) : 0);
+    return (a * T + (b - a) * (t * t / 200) + (T > 100 ? (b - a) * (T - 100) : 0)) * this.rule.pace;
   }
   nightAt(T, out) {
     const lat = 0.24 * Math.sin(T * 0.05 + this.wob[0]) * smooth(0, 20, T);
@@ -47,10 +50,10 @@ export class Sky {
     this.nightAt(t, this.night);
     this.umbraAt(Math.max(t, T_ECLIPSE), this.umbra);
     this.nightA = (t < T_ECLIPSE
-      ? mix(46, 15, Math.pow(t / T_ECLIPSE, 0.7))
-      : mix(15, -14, smooth(T_ECLIPSE, T_COLLAPSE, t))) * DEG;
+      ? mix(this.rule.night[0], this.rule.night[1], Math.pow(t / T_ECLIPSE, 0.7))
+      : mix(this.rule.night[1], -14, smooth(T_ECLIPSE, T_COLLAPSE, t))) * DEG;
     this.umbraA = t < T_ECLIPSE - 6 ? -0.2
-      : mix(15.5, 3.2, smooth(T_ECLIPSE + 14, T_END - 8, t)) * DEG * smooth(T_ECLIPSE - 6, T_ECLIPSE + 1, t)
+      : mix(15.5, 3.2, smooth(T_ECLIPSE + 14, T_END - 8, t)) * this.rule.umbra * DEG * smooth(T_ECLIPSE - 6, T_ECLIPSE + 1, t)
         - 0.12 * smooth(T_END - 7, T_END, t);
     this.softN = 11 * DEG;
     this.softU = 3.4 * DEG;

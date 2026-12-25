@@ -1,19 +1,22 @@
 // Three real browsers in one world. node test/mp.mjs [query] [baseUrl]
-// Checks: same room, one host, same round, cars agree on position, events arrive, host migration.
+// Checks: same room, one host, same round and world, cars agree on position, events arrive, host migration.
+// env ROOM=CODE joins a private world. env MIX=1 gives each browser a different world pick (private worlds must still agree).
 import { chromium } from 'playwright-core';
 const extra = process.argv[2] ?? 'live', base = process.argv[3] ?? 'http://127.0.0.1:5199/';
 const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
 let fail = 0; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fail++; };
+let seat = 0;
 const open = async (n) => {
+  const mix = process.env.MIX ? `&world=${seat++ % 3}` : '';
   const c = await b.newContext({ viewport: { width: 480, height: 300 } }), p = await c.newPage();
   p.on('pageerror', (e) => { ok(false, `${n} page error ${e.message}`); }); p.on('console', (m) => { if (['error', 'warning'].includes(m.type()) && !/X3595|WebGL|GPU stall|AudioContext/.test(m.text())) console.log('   ', n, m.text().slice(0, 300)); });
   await p.addInitScript((n) => localStorage.setItem('ld-name', n), n);
-  await p.goto(`${base}?${extra}&go=${process.env.ROOM ? `join&room=${process.env.ROOM}` : "quick"}&auto&keep`);
+  await p.goto(`${base}?${extra}${mix}&go=${process.env.ROOM ? `join&room=${process.env.ROOM}` : "quick"}&auto&keep`);
   await p.waitForFunction(() => window.__ld?.S.playing && __ld.S.room, null, { timeout: 25000 });
   return p;
 };
-const snap = (p) => p.evaluate(() => { const { match: m, net, S } = __ld; const cars = {}; for (const c of m.cars.values()) cars[c.id] = { p: c.pos.toArray(), s: c.state, l: c.local, v: c.vel.length(), n: c.name }; return { t: m.now(), ...net.stats(), uid: net.uid, n: m.round.n, seed: m.round.seed, T: m.T, cars, end: m.round.endAt }; });
+const snap = (p) => p.evaluate(() => { const { match: m, net, S } = __ld; const cars = {}; for (const c of m.cars.values()) cars[c.id] = { p: c.pos.toArray(), s: c.state, l: c.local, v: c.vel.length(), n: c.name }; return { t: m.now(), ...net.stats(), uid: net.uid, w: m.world.id, n: m.round.n, seed: m.round.seed, T: m.T, cars, end: m.round.endAt }; });
 try {
   const A = await open('Ada'); await sleep(1.5); const [B, C] = await Promise.all([open('Bo'), open('Cy')]); await sleep(8);
   let s = await Promise.all([A, B, C].map(snap));
@@ -21,6 +24,7 @@ try {
   ok(s.every((x) => x.players === 3), `three players each: ${s.map((x) => x.players)}`);
   ok(s.filter((x) => x.host).length === 1 && s[0].host, `one host, first in: ${s.map((x) => x.host)}`);
   ok(new Set(s.map((x) => x.seed)).size === 1, `same round: ${s.map((x) => `${x.n}/${x.seed}`)}`);
+  ok(new Set(s.map((x) => x.w)).size === 1, `same world: ${s.map((x) => x.w)}`);
   console.log('     direct links', s.map((x) => x.direct), 'cars', s.map((x) => Object.keys(x.cars).length), 'T', s.map((x) => x.T.toFixed(2)));
   ok(s.every((x) => Object.keys(x.cars).length === Object.keys(s[0].cars).length), 'same number of cars');
   // Where does each browser think each car is? Sample several times.

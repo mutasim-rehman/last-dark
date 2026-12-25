@@ -90,7 +90,7 @@ export function buildMotes(scene, n = 2600) {
       void main(){ vec3 up=normalize(uC); vec3 q=position+up*uTime*(1.5+aS*5.)+vec3(sin(uTime*.7+aS*40.),cos(uTime*.5+aS*70.),sin(uTime*.6+aS*20.))*1.6;
         vec3 p=uC+mod(q-uC,130.)-65.; vec3 u=normalize(p); float gp=darkGap(u), e=expo(u);
         float band=smoothstep(-26.,4.,gp)*smoothstep(70.,14.,gp), dark=1.-smoothstep(-30.,0.,gp);
-        vec3 c=vec3(3.6,.75,.10)*band*step(.35,aS)+vec3(.10,.85,.62)*dark*step(.86,aS)*(.5+.5*sin(uTime*2.+aS*300.))+vec3(1.,.72,.45)*.32*e*(1.-band);
+        vec3 c=P_burn*1.35*band*step(.35,aS)+(P_tintA*2.1+vec3(.03))*dark*step(.86,aS)*(.5+.5*sin(uTime*2.+aS*300.))+vec3(1.,.72,.45)*.32*e*(1.-band);
         float d=distance(p,cameraPosition); vC=c*smoothstep(65.,40.,distance(p,uC))*smoothstep(1.5,6.,d);
         gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); gl_PointSize=min(26.,(.12+aS*.16)*uPx/d); }`,
     fragmentShader: `varying vec3 vC; void main(){ float r=length(gl_PointCoord-.5)*2.; gl_FragColor=vec4(vC*smoothstep(1.,.1,r),1.); }`,

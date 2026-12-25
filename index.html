@@ -20,14 +20,21 @@
   <h1 aria-label="Last Dark"><span>LAST</span><span>DARK</span></h1>
   <p class="pitch">The sun is dying and it wants company. Stay in the night. The night is moving, and there is less of it every second.</p>
   <form id="form" autocomplete="off">
+    <p id="invited" hidden><b>You are invited.</b> <span>Your friends are in a private world.</span> <button type="button" id="decline">Play with anyone instead</button></p>
     <label class="field"><span>Driver</span><input id="name" maxlength="14" spellcheck="false" placeholder="Your name"></label>
-    <fieldset class="bodies" id="bodies"><legend>Car</legend></fieldset>
-    <fieldset class="paints" id="paints"><legend>Paint</legend></fieldset>
-    <button class="go" id="play" type="submit"><b>Drive</b></button>
-    <div class="private"><input id="code" maxlength="4" placeholder="CODE" aria-label="Room code" spellcheck="false"><button type="button" id="join">Join friends</button><button type="button" id="make">New private world</button></div>
+    <fieldset class="worlds" id="worlds"><legend>World</legend></fieldset>
+    <p id="worldnote"></p>
+    <button class="go" id="play" type="submit"><b>Drive</b><i>with anyone online</i></button>
+    <div class="private"><button type="button" id="make">Play with friends</button><span>or enter a code</span><input id="code" maxlength="6" placeholder="CODE" aria-label="Friend's world code" spellcheck="false"><button type="button" id="join">Join</button></div>
   </form>
   <p id="status" role="status"></p>
 </main>
+
+<section id="garage" aria-label="Your car">
+  <canvas id="car" aria-label="Your car. Drag to turn it."></canvas>
+  <div class="pick"><button type="button" id="prev" aria-label="Previous car">&#8249;</button><div class="who" aria-live="polite"><b id="carname"></b><span id="carnote"></span></div><button type="button" id="next" aria-label="Next car">&#8250;</button></div>
+  <fieldset class="paints" id="paints"><legend>Paint</legend></fieldset>
+</section>
 
 <section id="how" aria-label="How to play">
   <ol>
@@ -51,6 +58,7 @@
   </div>
   <canvas id="globe" width="176" height="176" aria-label="Map of the dark"></canvas>
   <div id="room"></div>
+  <button id="share" hidden>Copy invite link</button>
   <button id="quit" title="Leave (Esc)">Leave</button>
   <div id="btns"><button data-t="flare">Flare</button><button data-t="hop">Hop</button><button data-t="boost">Boost</button><button data-t="brake">Brake</button></div>
 </div>

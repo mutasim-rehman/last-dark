@@ -2,6 +2,7 @@
 // so one set of uniforms decides what is burning and what is safe.
 import { Vector2, Vector3, Vector4, Matrix4, Color } from 'three';
 import { R, ROAD_AXIS, ROAD_U, ROAD_V, ROAD_HALF } from '../world/planet.js';
+import { worldOf, PAL_KEYS } from '../world/worlds.js';
 
 export const MAX_CARS = 10, MAX_PULSES = 4;
 const arr = (n, f) => Array.from({ length: n }, f);
@@ -20,7 +21,17 @@ export const U = {
   uShadowM: { value: new Matrix4() },
   uShadowOn: { value: 0 },
   uFogNear: { value: 1 },
+  uPal: { value: arr(PAL_KEYS.length, () => new Vector3()) }, // the world's colours, see worlds.js
+  uWorld: { value: new Vector4(1, 1, 0, 0) },                 // x: how big the sun looks
 };
+
+/** Load a world's colours into the shared uniforms. */
+export function applyPalette(id) {
+  const W = worldOf(id);
+  PAL_KEYS.forEach((k, i) => U.uPal.value[i].fromArray(W.pal[k]));
+  U.uWorld.value.x = W.sun;
+}
+applyPalette();
 
 const f = (x) => Number(x).toFixed(6);
 const v3 = (a) => `vec3(${a.map(f).join(',')})`;
@@ -33,8 +44,13 @@ float vn(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
 float fbm(vec3 p){ return vn(p)*.5+vn(p*2.03+7.1)*.28+vn(p*4.1+3.7)*.15; }
 `;
 
+// Every shader names the world's colours the same way: P_dayLo, P_tintA and so on.
+export const PAL = `uniform vec3 uPal[${PAL_KEYS.length}]; uniform vec4 uWorld;
+` + PAL_KEYS.map((k, i) => `#define P_${k} uPal[${i}]`).join('\n') + '\n';
+
 export const COMMON = /* glsl */`
 #define PR ${f(R)}
+${PAL}
 uniform float uTime, uPower, uShadowOn, uFogNear;
 uniform vec4 uNight, uUmbra; uniform vec2 uSoft;
 uniform vec4 uCarP[${MAX_CARS}]; uniform vec3 uCarF[${MAX_CARS}]; uniform vec3 uCarC[${MAX_CARS}];
@@ -105,12 +121,12 @@ Lit light(vec3 wp, vec3 n, vec3 day, vec3 night, vec3 glow, float ao){
   vec3 u=normalize(wp); float e=expo(u); vec3 s=sunDirAt(u);
   float el=max(dot(s,u),0.), sh=e>.003?sunShadow(wp,n):1.;
   float nl=clamp(dot(n,s),0.,1.);
-  vec3 sunC=mix(vec3(2.7,.66,.13),vec3(2.9,2.0,1.15),smoothstep(.03,.42,el))*uPower;
-  vec3 amb=mix(vec3(.20,.07,.11),vec3(.30,.20,.27),smoothstep(.05,.5,el));
+  vec3 sunC=mix(P_sunLow,P_sunHigh,smoothstep(.03,.42,el))*uPower;
+  vec3 amb=mix(P_ambLow,P_ambHigh,smoothstep(.05,.5,el));
   float up=.5+.5*dot(n,u);
   vec3 c=day*(sunC*nl*sh+amb*up*ao)*smoothstep(0.,.55,e);
   float dark=1.-smoothstep(0.,.3,e);
-  c+=(night*(vec3(.05,.095,.135)*up*ao)+glow)*dark;
+  c+=(night*(P_nightAmb*up*ao)+glow)*dark;
   c+=mix(night,day,.5)*localLight(wp,n)*mix(.35,1.,dark);
   Lit o; o.col=c; o.e=e; o.direct=sh*nl; return o;
 }
@@ -118,7 +134,7 @@ vec3 fogIt(vec3 c, vec3 wp, float e){
   vec3 d=wp-cameraPosition; float r=length(d);
   float f=1.-exp(-pow(r/mix(330.,360.,e),2.));
   vec3 u=normalize(wp); float s=pow(clamp(dot(d/r,sunDirAt(u))*.5+.5,0.,1.),4.);
-  vec3 fc=mix(vec3(.008,.018,.032),mix(vec3(.50,.17,.12),vec3(1.5,.66,.26),s)*uPower,e);
+  vec3 fc=mix(P_fogNight,mix(P_fogDay,P_fogSun,s)*uPower,e);
   return mix(c,fc,f*uFogNear*mix(.75,.7,e));
 }
 `;
