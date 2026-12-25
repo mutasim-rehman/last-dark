@@ -48,7 +48,7 @@ export class Stage {
     this.sky = buildSky(this.scene);
     this.terrain = buildTerrain(this.scene);
     buildStones(this.scene);
-    this.flora = buildFlora(this.scene, mobile ? 3500 : 11000);
+    this.flora = buildFlora(this.scene, mobile ? 4000 : 15000);
     this.wells = buildWells(this.scene);
     this.sparks = new Sparks(this.scene);
     this.motes = buildMotes(this.scene, mobile ? 900 : 2600);
@@ -110,7 +110,7 @@ export class Stage {
       let v = this.views.get(c.id);
       if (!v) { v = new CarView(this.scene, c, c === me); this.views.set(c.id, v); this.trails.set(c.id, new Trail(this.scene, v.paint)); }
       const p0 = v.group.position, jump = p0.distanceTo(c.shown) > 25;
-      v.update(dt, match.T);
+      v.update(dt, match.T, this.space < 0.5);
       this.trails.get(c.id).update(c, dt, v.fire, jump);
       this.emit(c, v, dt);
       if (i < MAX_CARS) {
@@ -132,15 +132,18 @@ export class Stage {
     this.flora.visible = this.space < 0.5;
 
     // Exposure adapts like an eye: daylight blinds you, then settles.
-    const e = this.sky.exposure, want = this.space > 0.5 ? 1.05 : 1.25 - 0.62 * e;
-    this.eye += (want - this.eye) * (1 - Math.exp(-dt * (want < this.eye ? 1.5 : 1.1)));
+    // In the moon's shadow the whole horizon is still daylight, so the eye stays half shut.
+    const um = this.space < 0.5 && me && sky.umbraA > 0 ? Math.max(0, 1 - Math.max(0, me.shown.angleTo(sky.umbra) - sky.umbraA) * 6) : 0;
+    const e = Math.max(this.sky.exposure, um * 0.72), want = this.space > 0.5 ? 1.05 : 1.25 - 0.74 * e;
+    this.eye += (want - this.eye) * (1 - Math.exp(-dt * (want < this.eye ? 2.6 : 1.3)));
     const F = this.F;
     F.uExpo.value = this.eye; F.uT.value = time % 100;
-    F.uHaze.value = this.space > 0.5 ? 0 : e * 0.9;
+    F.uHaze.value = this.space > 0.5 ? 0 : this.sky.exposure * 0.9;
     F.uHeat.value += ((me && me.state === 'runner' && this.mode === 'chase' ? me.heat : 0) - F.uHeat.value) * 0.15;
     F.uSpeed.value += ((me && this.mode === 'chase' ? Math.max(0, (me.vel.length() - 48) / 42) : 0) - F.uSpeed.value) * 0.1;
     F.uWhite.value *= Math.exp(-dt * 5);
 
+    this.bloom.threshold = 0.95 + e * 2.6; this.bloom.strength = 0.5 - 0.24 * e;
     this.shadow(sky, me);
     this.cp.render(dt);
   }
@@ -166,14 +169,14 @@ export class Stage {
       this.space = 1; this.orbit += dt * 0.05;
       // Hang where day meets night so both show.
       const n = match.sky.night, s = t.set(0, 1, 0).cross(n).normalize(), ang = this.orbit * 0.9 + 0.5;
-      a.copy(n).multiplyScalar(Math.cos(1.25)).addScaledVector(s, Math.sin(1.25) * Math.cos(ang * 0.35)).addScaledVector(b.crossVectors(s, n), Math.sin(1.25) * Math.sin(ang * 0.35));
+      a.copy(n).multiplyScalar(Math.cos(0.98)).addScaledVector(s, Math.sin(0.98) * Math.cos(ang * 0.35)).addScaledVector(b.crossVectors(s, n), Math.sin(0.98) * Math.sin(ang * 0.35));
       const portrait = innerWidth < innerHeight;
-      a.normalize().multiplyScalar(portrait ? 1350 : 960);
+      a.normalize().multiplyScalar(portrait ? 1450 : 1120);
       this.cPos.lerp(a, 1 - Math.exp(-dt * 1.2));
       if (this.cPos.length() < R + 120) this.cPos.setLength(R + 120);
       cam.position.copy(this.cPos); cam.up.set(0, 1, 0);
       cam.lookAt(0, 0, 0);
-      if (!portrait) cam.translateX(-190); else cam.translateY(-120);
+      if (!portrait) cam.translateX(-250); else cam.translateY(-120);
       if (cam.fov !== 50) { cam.fov = 50; cam.updateProjectionMatrix(); }
       return;
     }
@@ -185,8 +188,8 @@ export class Stage {
     this.cUp.lerp(q.copy(p).normalize().lerp(me.up, 0.35), 1 - Math.exp(-dt * 6)).normalize();
     this.fdir.addScaledVector(this.cUp, -this.fdir.dot(this.cUp)).normalize();
     this.boostZ = (this.boostZ ?? 0) + ((me.boosting ? 1 : 0) - (this.boostZ ?? 0)) * (1 - Math.exp(-dt * 4));
-    const back = 9.2 + sp * 0.035 + this.boostZ * 1.6;
-    b.copy(p).addScaledVector(this.fdir, -back).addScaledVector(this.cUp, 4.1);
+    const back = 7.9 + sp * 0.03 + this.boostZ * 1.6;
+    b.copy(p).addScaledVector(this.fdir, -back).addScaledVector(this.cUp, 3.5);
     this.cPos.lerp(b, 1 - Math.exp(-dt * 16));
     const g = R + heightAt(this.cPos.x, this.cPos.y, this.cPos.z) + 1.3;
     if (this.cPos.length() < g) this.cPos.setLength(g);
@@ -226,7 +229,7 @@ export class Stage {
       a.copy(p).addScaledVector(c.fwd, this.rnd(3.4)).addScaledVector(b.crossVectors(c.fwd, c.up), this.rnd(1.8)).addScaledVector(c.up, 0.6 + Math.random() * 0.7);
       d.copy(c.vel).multiplyScalar(0.55).addScaledVector(c.up, 3 + Math.random() * 4); d.x += this.rnd(2); d.y += this.rnd(2); d.z += this.rnd(2);
       const f = c.state === 'down' ? 1 : 0.35 + 0.65 * c.flame;
-      S.add(a, d, 0.35 + Math.random() * 0.4, 2.4 * f, (0.45 + Math.random() * 0.5) * f, 0.05, 1.25 * f + 0.2, 9);
+      S.add(a, d, 0.35 + Math.random() * 0.4, 1.15 * f, (0.2 + Math.random() * 0.25) * f, 0.02, 1.15 * f + 0.2, 9);
     }
     if (c.state === 'runner' && c.heat > 0.35 && roll(c.heat * 70)) {
       a.copy(p).addScaledVector(c.fwd, this.rnd(3)).addScaledVector(c.up, 0.9); d.copy(c.vel).multiplyScalar(0.6).addScaledVector(c.up, 4);

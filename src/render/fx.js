@@ -40,14 +40,16 @@ export class Trail {
     const g = (this.g = new THREE.BufferGeometry()), id = [];
     this.pos = new THREE.BufferAttribute(new Float32Array(n * 6), 3).setUsage(THREE.DynamicDrawUsage);
     this.a = new THREE.BufferAttribute(new Float32Array(n * 2), 1).setUsage(THREE.DynamicDrawUsage);
+    const sd = new Float32Array(n * 2); for (let i = 0; i < n; i++) { sd[i * 2] = -1; sd[i * 2 + 1] = 1; }
+    g.setAttribute('aS', new THREE.BufferAttribute(sd, 1));
     for (let i = 0; i < n - 1; i++) id.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
     g.setAttribute('position', this.pos); g.setAttribute('aA', this.a); g.setIndex(id);
     this.u = { ...U, uCol: { value: new THREE.Color(color) }, uFire: { value: 0 } };
     this.m = new THREE.Mesh(g, new THREE.ShaderMaterial({
       uniforms: this.u, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
-      vertexShader: `attribute float aA; varying float vA; varying vec3 vW; void main(){ vA=aA; vW=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`,
-      fragmentShader: /* glsl */`${COMMON} uniform vec3 uCol; uniform float uFire; varying float vA; varying vec3 vW;
-        void main(){ float e=expo(normalize(vW)); float f=vA*vA; vec3 c=mix(uCol*uCol*1.5,vec3(3.4,.62,.07)*(.5+vn(vW*.7+vec3(0.,uTime*2.,0.))),uFire); gl_FragColor=vec4(c*f*mix(.85,.25,e*(1.-uFire)),1.); }`,
+      vertexShader: `attribute float aA,aS; varying float vA,vS; varying vec3 vW; void main(){ vA=aA; vS=aS; vW=position; gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }`,
+      fragmentShader: /* glsl */`${COMMON} uniform vec3 uCol; uniform float uFire; varying float vA,vS; varying vec3 vW;
+        void main(){ float e=expo(normalize(vW)); float f=vA*vA; vec3 c=mix(uCol*uCol*1.5,vec3(3.4,.62,.07)*(.5+vn(vW*.7+vec3(0.,uTime*2.,0.))),uFire); float w=1.-vS*vS; w=mix(w*w*.6+smoothstep(.35,.0,abs(abs(vS)-.62))*.5,w,uFire); gl_FragColor=vec4(c*f*w*mix(.62,.16,e*(1.-uFire))*(1.+uFire*.5),1.); }`,
     }));
     this.m.frustumCulled = false; this.m.renderOrder = 5; scene.add(this.m);
     this.r = new THREE.Vector3();
@@ -102,10 +104,10 @@ export class Shells {
   constructor(scene) {
     this.items = Array.from({ length: 4 }, () => {
       const u = { uA: { value: 0 } };
-      const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 5), new THREE.ShaderMaterial({
+      const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 20), new THREE.ShaderMaterial({
         uniforms: u, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
         vertexShader: `varying vec3 vN,vW; void main(){ vec4 w=modelMatrix*vec4(position,1.); vW=w.xyz; vN=normalize(position); gl_Position=projectionMatrix*viewMatrix*w; }`,
-        fragmentShader: `uniform float uA; varying vec3 vN,vW; void main(){ float f=pow(1.-abs(dot(normalize(vN),normalize(cameraPosition-vW))),3.); gl_FragColor=vec4(vec3(4.,2.1,.7)*f*uA,1.); }`,
+        fragmentShader: `uniform float uA; varying vec3 vN,vW; void main(){ float f=pow(1.-abs(dot(normalize(vN),normalize(cameraPosition-vW))),3.); gl_FragColor=vec4(vec3(2.6,1.3,.4)*f*uA,1.); }`,
       }));
       m.visible = false; m.renderOrder = 9; scene.add(m); return { m, u };
     });

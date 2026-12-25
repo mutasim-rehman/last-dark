@@ -29,14 +29,14 @@ export function buildSky(scene) {
         if(uSpace<.5&&night>.01){
           vec3 t=normalize(abs(uUp.y)<.9?cross(uUp,vec3(0,1,0)):cross(uUp,vec3(1,0,0))), b=cross(uUp,t);
           vec2 q=vec2(dot(d,t),dot(d,b))/max(el+.18,.05);
-          float w=fbm(vec3(q*.7,uTime*.03)); float cur=pow(1.-abs(sin(q.x*1.2+w*6.+uTime*.05)),9.);
+          float w=fbm(vec3(q*.7,uTime*.03)); float cur=pow(1.-abs(sin(q.x*1.2+w*6.+uTime*.05)),4.5);
           float ray=.55+.45*vn(vec3(q.x*14.+w*20.,q.y*1.2,uTime*.35));
-          c+=mix(vec3(.02,.42,.30),vec3(.30,.08,.50),smoothstep(.15,.75,el+w*.2))*cur*ray*smoothstep(.02,.22,el)*smoothstep(.95,.35,el)*night*.55;
+          c+=mix(vec3(.02,.42,.30),vec3(.30,.08,.50),smoothstep(.15,.75,el+w*.2))*cur*ray*smoothstep(.02,.22,el)*smoothstep(.95,.35,el)*night*.34;
         }
         // Day sky
         float sd=dot(d,uSun), sa=acos(clamp(sd,-1.,1.));
-        vec3 dayC=mix(vec3(1.45,.70,.34),vec3(.34,.20,.30),smoothstep(-.02,.75,el));
-        dayC+=vec3(1.6,.75,.28)*exp(-sa*2.4);
+        vec3 dayC=mix(vec3(1.15,.44,.17),vec3(.20,.11,.20),smoothstep(-.02,.62,el));
+        dayC+=vec3(1.3,.55,.18)*exp(-sa*3.2);
         c=mix(c,dayC*uPower,smoothstep(0.,.75,uE)*(1.-uSpace));
         // Dawn behind the hills, before you can see the sun
         vec3 sh=normalize(uSun-uUp*dot(uSun,uUp)+1e-4);
@@ -52,7 +52,7 @@ export function buildSky(scene) {
           float mu=sqrt(1.-ed*ed); vec3 sp=vec3(q*ed+uSun*mu);
           float g=fbm(sp*7.+vec3(0,uTime*.05,0)), g2=fbm(sp*19.-vec3(uTime*.09));
           float spot=smoothstep(.30,.22,fbm(sp*3.1+vec3(uTime*.01)+4.));
-          vec3 s=mix(vec3(6.,1.1,.12),vec3(9.,5.2,2.2),smoothstep(.3,.75,g*.7+g2*.4)*(.35+.65*mu));
+          vec3 s=mix(vec3(2.6,.42,.04),vec3(7.,3.6,1.15),smoothstep(.34,.66,g*.75+g2*.35)*(.25+.75*mu));
           c=mix(s*(1.-spot*.75),c,smoothstep(.985,1.,ed));
         } else {
           float ray=fbm(q*3.4+vec3(0.,0.,uTime*.04)), ray2=vn(q*13.+uTime*.07);
@@ -105,12 +105,15 @@ export function buildSky(scene) {
       S.uMoonOn.value = on * (1 - space);
       if (on) {
         const a = Math.max(0.05, sky.umbraA);
-        t.subVectors(u, sky.umbra).multiplyScalar(0.62 / (a + 0.05));
+        // Full cover in the middle of the shadow, a bright sliver at its edge.
+        const fr = Math.acos(Math.min(1, u.dot(sky.umbra))) / a;
+        t.subVectors(u, sky.umbra); t.addScaledVector(v, -t.dot(v));
+        if (t.lengthSq() > 1e-9) t.normalize().multiplyScalar(Math.max(0, fr - 0.6) * 1.9);
         const lead = Math.max(0, 92 - sky.T) * 0.16;
         t.addScaledVector(v.clone().cross(u).normalize(), lead);
         t.addScaledVector(v, -t.dot(v));
         const l = t.length(); if (l > 7) t.multiplyScalar(7 / l);
-        S.uMoon.value.copy(v).addScaledVector(t, S.uSunR.value * 1.3).normalize();
+        S.uMoon.value.copy(v).addScaledVector(t, S.uSunR.value).normalize();
       }
     },
   };

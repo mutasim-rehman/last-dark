@@ -50,7 +50,7 @@ function on(k, x) {
     if (x.type === 'crash' || x.type === 'ram') stage.burst(x.c.pos, 16, [2.6, 1.5, 0.6], 16, 0.35, 0.5);
     if (x.type === 'land' && x.p > 14) stage.burst(x.c.pos, 14, [0.2, 0.25, 0.3], 9, 1.6, 0.9, 1);
   } else if (k === 'sear') { if (x.c === me || x.o === me) { sound.play('sear'); stage.shake += 0.5; } stage.burst(x.c.pos, 26, [3.2, 0.8, 0.1], 15, 0.7); }
-  else if (k === 'blasted' && x === me) { stage.shake += 1.1; stage.F.uWhite.value = Math.max(stage.F.uWhite.value, 0.35); }
+  else if (k === 'blasted' && x === me) { stage.shake += 1.1; stage.F.uWhite.value = Math.max(stage.F.uWhite.value, 0.2); }
   else if (k === 'dry' && x === me) sound.play('dry');
   else if (k === 'gutter' && x === me) ui.big('Gone cold', 'Your flame went out. The light will relight you.', 1.6);
   else if (k === 'rekindle' && x === me) { ui.big('You are on fire', 'Hunt the runners. Burn one and take their place.', 2.8); stage.snap(me); }

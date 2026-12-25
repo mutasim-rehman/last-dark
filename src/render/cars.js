@@ -150,7 +150,7 @@ export class CarView {
     scene.add(this.group);
     this.fire = 0; this.lean = 0; this.pitch = 0; this.squash = 0; this.lastV = 0; this.up = new THREE.Vector3().copy(car.up);
   }
-  update(dt, T) {
+  update(dt, T, show = true) {
     const c = this.car, g = this.group, U0 = this.u;
     this.up.lerp(c.up, 1 - Math.exp(-dt * 12)).normalize();
     upv.copy(this.up);
@@ -183,6 +183,7 @@ export class CarView {
       this.tag.position.copy(g.position).addScaledVector(upv, 3.6);
       this.tag.material.color.set(onFire ? 0xff7a2a : 0xffffff);
       this.tag.material.opacity = c.state === 'down' ? 0.3 : 0.95;
+      this.tag.visible = show;
     }
   }
   dispose() {

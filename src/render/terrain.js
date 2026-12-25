@@ -11,7 +11,7 @@ void main(){ vW=position; vN=normal; gl_Position=projectionMatrix*viewMatrix*vec
 const frag = /* glsl */`
 ${COMMON}
 varying vec3 vW; varying vec3 vN;
-float line(float x,float w){ float d=fwidth(x); return (1.-smoothstep(w,w+d*1.5,abs(fract(x-.5)-.5)))*smoothstep(.55,.12,d); }
+float line(float x,float w){ float d=fwidth(x); float q=min(w,d*1.4); return (1.-smoothstep(q,q+d*1.3,abs(fract(x-.5)-.5)))*smoothstep(.55,.12,d); }
 void main(){
   vec3 u=normalize(vW), n=normalize(vN);
   float h=length(vW)-PR, gap=darkGap(u), slope=1.-dot(n,u);
@@ -30,12 +30,12 @@ void main(){
   float ct=line(h/2.6,.012)*.55+line(h/13.,.010)*1.1;
   vec3 tint=mix(vec3(.03,.42,.36),vec3(.20,.16,.72),smoothstep(.38,.62,big));
   float breathe=.65+.35*sin(uTime*.7+big*18.);
-  vec3 glow=tint*ct*.42*breathe;
+  vec3 glow=tint*ct*.75*breathe;
   float v1=abs(vn(vW*.16+3.)-.5), v2=abs(vn(vW*.16+vec3(0,uTime*.02,9.))-.5);
   glow+=tint*exp(-(v1+v2)*26.)*1.5*smoothstep(.45,.7,vn(vW*.035+8.));
   // Ground lights up under passing cars.
   for(int i=0;i<${10};i++){ if(uCarP[i].w<.5||uCarP[i].w>1.5) continue;
-    float r=distance(vW,uCarP[i].xyz); glow+=mix(tint,uCarC[i],.6)*ct*3.*smoothstep(34.,4.,r); }
+    float r=distance(vW,uCarP[i].xyz); glow+=mix(tint,uCarC[i],.25)*ct*1.2*smoothstep(38.,4.,r); }
 
   // The Meridian.
   float rd=dot(u,ROAD_AXIS), dU=asin(clamp(rd,-1.,1.))*PR, road=1.-smoothstep(ROAD_HALF-.3,ROAD_HALF+.6,abs(dU));
@@ -58,7 +58,7 @@ void main(){
   if(band>0.){
     float cr=abs(vn(vW*.42)-.5)*2.; cr=min(cr,abs(vn(vW*.9+30.)-.5)*2.6);
     float fl=.7+.5*sin(uTime*3.+big*40.+fine*20.);
-    c+=vec3(2.6,.42,.05)*smoothstep(.13,.0,cr)*band*fl*1.5*(1.-road*.6);
+    c+=vec3(2.6,.42,.05)*smoothstep(.10,.0,cr)*band*fl*1.15*(1.-road*.6);
     c+=vec3(1.,.16,.02)*band*fine*.32;
   }
   gl_FragColor=vec4(fogIt(c,vW,L.e),1.);
@@ -149,13 +149,14 @@ export function buildStones(scene) {
         vec3 day=mix(vec3(.52,.26,.18),vec3(.86,.66,.48),f+vL.y*.3);
         vec3 night=mix(vec3(.16,.26,.36),vec3(.30,.26,.46),f);
         // Carved bands that only read at night.
-        float a=atan(vL.z,vL.x), y=vL.y*(18.+vId*10.);
-        float cell=h31(vec3(floor(y),floor(a*3.2),floor(vId*99.)));
-        float rune=step(.62,cell)*smoothstep(.5,.3,abs(fract(y)-.5))*smoothstep(.5,.34,abs(fract(a*3.2)-.5));
+        float a=atan(vL.z,vL.x)*3.1831*.5, y=vL.y*(9.+vId*6.);
+        float col=floor(a*1.2), cell=h31(vec3(floor(y),col,floor(vId*99.)));
+        float gx=abs(fract(a*1.2)-.5), gy=abs(fract(y)-.5);
+        float rune=smoothstep(.07,.03,gx)*step(.35,cell)+smoothstep(.07,.03,abs(gx-.22))*step(.72,cell)+smoothstep(.05,.02,gy)*step(gx,.24)*step(.55,cell);
         float ring=smoothstep(.06,.0,abs(fract(y*.25)-.5));
         vec3 tint=mix(vec3(.05,.75,.62),vec3(.42,.28,1.),step(.5,vId));
         float sweep=pow(.5+.5*sin(uTime*1.1-vL.y*7.+vId*40.),6.);
-        vec3 glow=tint*(rune*(.16+1.7*sweep)+ring*.35*sweep)*smoothstep(1.,.75,vL.y);
+        vec3 glow=tint*(rune*(.22+1.9*sweep)+ring*.35*sweep)*smoothstep(1.,.75,vL.y);
         Lit L=light(vW,n,day*(.6+.6*f),night,glow,.5+.5*smoothstep(0.,.25,vL.y));
         vec3 c=L.col; vec3 s=sunDirAt(u);
         vec3 V=normalize(cameraPosition-vW);

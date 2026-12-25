@@ -88,14 +88,14 @@ vec3 localLight(vec3 wp, vec3 n){
       L+=uCarC[i]*smoothstep(13.,0.,r)*.55*nl;
     } else {
       float fl=.8+.2*sin(uTime*23.+float(i)*4.)*sin(uTime*37.);
-      L+=vec3(1.,.3,.05)*fl*nl*(60./(14.+r2*.5));
+      L+=vec3(1.,.3,.05)*fl*nl*(34./(12.+r2*.5));
     }
   }
   for(int i=0;i<${MAX_PULSES};i++){
     float a=uPulse[i].w; if(a<0.) continue;
     float r=distance(wp,uPulse[i].xyz), w=a*62.;
     float ring=exp(-pow((r-w)*.28,2.))*exp(-a*2.6);
-    L+=vec3(1.,.72,.32)*(ring*7.+exp(-a*6.)*18./(1.+r*r*.02));
+    L+=vec3(1.,.72,.32)*(ring*4.5+exp(-a*7.)*8./(1.+r*r*.02));
   }
   return L;
 }
@@ -105,8 +105,8 @@ Lit light(vec3 wp, vec3 n, vec3 day, vec3 night, vec3 glow, float ao){
   vec3 u=normalize(wp); float e=expo(u); vec3 s=sunDirAt(u);
   float el=max(dot(s,u),0.), sh=e>.003?sunShadow(wp,n):1.;
   float nl=clamp(dot(n,s),0.,1.);
-  vec3 sunC=mix(vec3(2.6,.62,.12),vec3(3.1,2.3,1.45),smoothstep(.03,.42,el))*uPower;
-  vec3 amb=mix(vec3(.30,.09,.10),vec3(.52,.36,.36),smoothstep(.05,.5,el));
+  vec3 sunC=mix(vec3(2.7,.66,.13),vec3(2.9,2.0,1.15),smoothstep(.03,.42,el))*uPower;
+  vec3 amb=mix(vec3(.20,.07,.11),vec3(.30,.20,.27),smoothstep(.05,.5,el));
   float up=.5+.5*dot(n,u);
   vec3 c=day*(sunC*nl*sh+amb*up*ao)*smoothstep(0.,.55,e);
   float dark=1.-smoothstep(0.,.3,e);
@@ -116,9 +116,9 @@ Lit light(vec3 wp, vec3 n, vec3 day, vec3 night, vec3 glow, float ao){
 }
 vec3 fogIt(vec3 c, vec3 wp, float e){
   vec3 d=wp-cameraPosition; float r=length(d);
-  float f=1.-exp(-pow(r/mix(330.,250.,e),2.));
+  float f=1.-exp(-pow(r/mix(330.,360.,e),2.));
   vec3 u=normalize(wp); float s=pow(clamp(dot(d/r,sunDirAt(u))*.5+.5,0.,1.),4.);
-  vec3 fc=mix(vec3(.008,.018,.032),mix(vec3(.55,.2,.12),vec3(1.7,.95,.5),s)*uPower,e);
-  return mix(c,fc,f*uFogNear*mix(.75,.85,e));
+  vec3 fc=mix(vec3(.008,.018,.032),mix(vec3(.50,.17,.12),vec3(1.5,.66,.26),s)*uPower,e);
+  return mix(c,fc,f*uFogNear*mix(.75,.7,e));
 }
 `;
