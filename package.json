@@ -1,0 +1,24 @@
+{
+  "name": "last-dark",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "Outrun the sun. An online car game on a tiny planet where daylight kills.",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "node --test test/*.test.js",
+    "emulators": "firebase emulators:start --project demo-last-dark --only database,auth"
+  },
+  "dependencies": {
+    "@fontsource-variable/anybody": "^5.3.1",
+    "@fontsource-variable/familjen-grotesk": "^5.3.1",
+    "firebase": "13.5",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.1",
+    "vite": "^8.4.6"
+  }
+}
