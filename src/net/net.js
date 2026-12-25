@@ -73,10 +73,11 @@ export class Net {
     const state = (s) => { if (s.key !== this.uid && !this.peers.get(s.key)?.fast) this.packet(s.key, s.val()); };
     watch(r('s'), onChildAdded, state); watch(r('s'), onChildChanged, state);
     const evs = (s) => { if (s.key !== this.uid) for (const e of JSON.parse(s.val())) this.gotEvent(s.key, e, true); };
-    watch(r('ev'), onChildAdded, (s) => { if (s.key !== this.uid) for (const e of JSON.parse(s.val())) this.seen.add(`${s.key}:${e.i}`); });
-    watch(r('ev'), onChildChanged, evs);
+    // Whatever happened before we arrived is history, not news.
+    for (const [id, l] of Object.entries((await get(r('ev'))).val() || {})) for (const e of JSON.parse(l)) this.seen.add(`${id}:${e.i}`);
+    watch(r('ev'), onChildAdded, evs); watch(r('ev'), onChildChanged, evs);
     watch(r(`sig/${this.uid}`), onChildAdded, (from) => {
-      this.off.push(onChildAdded(from.ref, (m) => { this.signal(from.key, JSON.parse(m.val())); remove(m.ref); }));
+      this.off.push(onChildAdded(from.ref, (m) => { if (this.seen.has(m.key)) return; this.seen.add(m.key); this.signal(from.key, JSON.parse(m.val())); remove(m.ref); }));
     });
     this.beat = setInterval(() => this.heartbeat(), 8000);
     return true;

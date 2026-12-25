@@ -54,7 +54,7 @@ export class Sound {
     }
   }
   update(me, match, playing) {
-    if (!this.on) return;
+    if (!this.on || this.x.state !== 'running') return;
     const t = this.x.currentTime, S = (p, v, k = 0.06) => p.setTargetAtTime(v, t, k);
     this.level = playing ? 1 : 0; this.tick(playing ? match.sky.phase : 0);
     if (!me || !playing) { for (const g of [this.eg, this.wind.g, this.roar.g, this.sizz.g, this.jet.g, this.skid.g, this.sg]) S(g.gain, 0, 0.2); S(this.mf.frequency, 700, 0.5); return; }
@@ -68,7 +68,7 @@ export class Sound {
     S(this.mf.frequency, 700 + match.sky.phase * 900 + e * 2600 + me.heat * 1500, 0.2);
   }
   play(k, p = 1) {
-    if (!this.on) return;
+    if (!this.on || this.x.state !== 'running') return;
     const t = this.x.currentTime, O = this.out, V = this.rev;
     ({
       hop: () => this.tone(170, t, 0.14, 'sine', 0.25, O, 380),

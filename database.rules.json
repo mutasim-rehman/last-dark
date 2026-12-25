@@ -48,7 +48,7 @@
             ".write": "auth != null && auth.uid === $to && !newData.exists()",
             "$from": {
               ".write": "auth != null && (auth.uid === $from || (auth.uid === $to && !newData.exists()))",
-              "$k": { ".validate": "newData.isString() && newData.val().length < 6000" }
+              "$k": { ".write": "auth != null && auth.uid === $to && !newData.exists()", ".validate": "newData.isString() && newData.val().length < 6000" }
             }
           }
         },
