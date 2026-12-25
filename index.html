@@ -30,6 +30,43 @@
   <p id="status" role="status"></p>
 </main>
 
+<section id="lobby" hidden aria-label="Private lobby">
+  <div class="l-top">
+    <div>
+      <p class="l-eyebrow">Private world</p>
+      <div class="l-code-row"><b id="l-code"></b><span id="l-count"></span></div>
+    </div>
+    <button type="button" id="l-copy">Copy invite link</button>
+  </div>
+  <p id="l-msg" role="status"></p>
+
+  <div id="l-result" hidden>
+    <b id="l-win"></b>
+    <span id="l-win-sub"></span>
+    <ol id="l-scores"></ol>
+  </div>
+
+  <div class="l-block">
+    <div class="l-label"><span>Drivers</span><span id="l-bots">Bots fill empty seats up to 7</span></div>
+    <ol id="l-players"></ol>
+  </div>
+
+  <div class="l-block" id="l-world-host">
+    <fieldset class="worlds" id="l-worlds"><legend>World &amp; difficulty</legend></fieldset>
+    <p id="l-worldnote"></p>
+  </div>
+  <div class="l-block" id="l-world-guest" hidden>
+    <div class="l-label"><span>World &amp; difficulty</span><span>Chosen by host</span></div>
+    <div class="l-world-card" id="l-world-card"><b id="l-wname"></b><i id="l-wlevel"></i><p id="l-wnote"></p></div>
+  </div>
+
+  <div class="l-actions">
+    <button type="button" class="go" id="l-start"><b>Start game</b><i id="l-start-sub">launch the night</i></button>
+    <p id="l-wait" hidden><i class="l-dot"></i><span id="l-wait-txt"></span></p>
+    <button type="button" id="l-leave">Leave</button>
+  </div>
+</section>
+
 <section id="garage" aria-label="Your car">
   <canvas id="car" aria-label="Your car. Drag to turn it."></canvas>
   <div class="pick"><button type="button" id="prev" aria-label="Previous car">&#8249;</button><div class="who" aria-live="polite"><b id="carname"></b><span id="carnote"></span></div><button type="button" id="next" aria-label="Next car">&#8250;</button></div>

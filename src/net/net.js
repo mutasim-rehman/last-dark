@@ -13,8 +13,8 @@ export const isCode = (c) => /^[A-Z]{4,6}$/.test(c);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const int = (v, hi) => Math.min(hi, Math.max(0, Math.floor(+v) || 0));
 const byJoin = (a, b) => (a[1].j - b[1].j) || (a[0] < b[0] ? -1 : 1);
-// Rounds only move forward: a later round beats an earlier one, and "ended" beats "running".
-const rank = (r) => r.n * 2 + (r.endAt ? 1 : 0);
+// Rounds only move forward: lobby (0) -> running (1) -> ended (2) for each round n.
+const rank = (r) => r.n * 4 + (r.endAt ? 2 : r.lobby ? 0 : 1);
 
 export class Net {
   constructor(on) {
@@ -75,7 +75,7 @@ export class Net {
   }
 
   async join(code, profile, pub, w = 1) {
-    this.room = code; this.pub = pub; this.w = w; this.me = null; this.roundStr = null; this.rank = -1; this.told = false; this.over = false; this.best = Infinity;
+    this.room = code; this.pub = pub; this.w = w; this.me = null; this.roundStr = null; this.rank = -1; this.rev = 0; this.told = false; this.over = false; this.best = Infinity;
     const ch = (this.ch = await this.open(`ld2-${code}`, { broadcast: { self: false }, presence: { key: this.uid, enabled: true } }, {
       sync: () => this.sync(),
       up: (c) => { if (this.me) c.track(this.card()); }, // after a dropped connection, say we are still here
@@ -112,7 +112,7 @@ export class Net {
     for (const [id, l] of Object.entries(this.ch?.presenceState() || {})) {
       const p = l[l.length - 1];
       if (!p || id.startsWith('bot')) continue;
-      out.push([id, { n: String(p.n ?? '').slice(0, 14) || 'Nobody', c: int(p.c, 7), b: int(p.b, 15), j: +p.j || 0, away: !!p.away, r: typeof p.r === 'string' ? p.r : null }]);
+      out.push([id, { n: String(p.n ?? '').slice(0, 14) || 'Nobody', c: int(p.c, 7), b: int(p.b, 15), j: +p.j || 0, away: !!p.away, wait: !!p.wait, r: typeof p.r === 'string' ? p.r : null }]);
     }
     return out.sort(byJoin);
   }
@@ -157,17 +157,20 @@ export class Net {
   gotRound(str, from) {
     if (typeof str !== 'string' || str.length > 700 || str === this.roundStr) return;
     let r; try { r = JSON.parse(str); } catch { return; }
-    if (!(r?.n > 0)) return;
-    const k = rank(r);
-    if (k < this.rank || (k === this.rank && from !== this.hostId)) return;
-    this.rank = k; this.roundStr = str; this.on.round(r);
+    if (!(r?.n > 0 || (r?.n === 0 && r?.lobby))) return;
+    const k = rank(r), rev = +r.rev || 0;
+    if (k < this.rank) return;
+    if (k === this.rank && (from !== this.hostId || rev < this.rev)) return;
+    this.rank = k; this.rev = rev; this.roundStr = str; this.on.round(r);
   }
   async setRound(r) {
-    this.roundStr = JSON.stringify(r); this.rank = rank(r);
+    this.roundStr = JSON.stringify(r); this.rank = rank(r); this.rev = +r.rev || 0;
     this.cast('round', { r: this.roundStr });
     if (this.host) this.show();
   }
   setAway(a) { if (this.me && !!this.me.away !== !!a) { this.me = { ...this.me, away: !!a }; this.show(); } }
+  setWait(w) { if (this.me && !!this.me.wait !== !!w) { this.me = { ...this.me, wait: !!w }; this.show(); } }
+  setProfile(p) { if (this.me) { this.me = { ...this.me, n: p.n, c: p.c, b: p.b }; this.show(); } }
 
   // --- browser to browser ---
   link(id) {

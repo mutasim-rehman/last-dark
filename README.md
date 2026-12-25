@@ -38,7 +38,7 @@ Six cars, eight paints. Use the arrows in the menu to pick one, and drag the car
 
 ## Playing with friends
 
-Press **Play with friends**. That opens a private world and copies its invite link. Send the link to your friends. Only people with the link or its six-letter code can get in, and the world never shows up for strangers who press Drive. Your friends play on the world you picked.
+Press **Play with friends**. That opens a private lobby and copies its invite link. Send the link (or six-letter code) to your friends — everyone waits in the lobby until the host presses **Start game**, and strangers pressing Drive never land in it. After each round everyone returns to the lobby with the results, where the host can change the world/difficulty, invite more people and start the next round.
 
 ## Controls
 

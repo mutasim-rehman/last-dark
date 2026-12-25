@@ -29,7 +29,7 @@ export class Match {
     this.endHold = 0;
     this.frame = 0;
   }
-  get T() { return this.now() - this.round.startAt; }
+  get T() { return this.round.lobby || this.round.startAt == null ? -Infinity : this.now() - this.round.startAt; }
 
   add(o) {
     const c = makeCar(o);
@@ -46,11 +46,19 @@ export class Match {
   runners() { let k = 0; for (const c of this.cars.values()) if (c.state === 'runner') k++; return k; }
 
   setRound(r) {
-    const fresh = r.n !== this.round.n || r.seed !== this.round.seed;
+    const fresh = !r.lobby && !r.endAt && (r.n !== this.round.n || r.seed !== this.round.seed);
+    const nextW = worldOf(r.w);
+    const worldChanged = nextW.id !== this.world.id;
     this.round = { ...r };
+    if (worldChanged) {
+      this.world = nextW;
+      if (setWorld(this.world.id)) placeWells();
+      this.sky.reset(r.seed || 1, this.world.rule);
+      this.sky.update(Math.max(0, this.T));
+    }
     if (!fresh) return;
     // The round says which world it is played on. Build it before anyone is placed.
-    this.world = worldOf(r.w);
+    this.world = nextW;
     if (setWorld(this.world.id)) placeWells();
     this.sky.reset(r.seed, this.world.rule);
     this.sky.update(Math.max(0, this.T));
