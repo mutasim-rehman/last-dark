@@ -231,7 +231,7 @@ export class Stage {
       S.add(a, d, 0.3 + Math.random() * 0.25, 3.2, 1.7, 0.5, 0.5, 2);
     }
     if (c.drift && c.grounded) for (const s of [-1, 1]) if (roll(50)) {
-      rear(s); const hot = c.driftT > 0.55;
+      rear(s); const hot = c.driftT > 0.45;
       d.copy(c.vel).multiplyScalar(0.35).addScaledVector(c.up, 4 + this.rnd(4)); d.x += this.rnd(7); d.y += this.rnd(7); d.z += this.rnd(7);
       S.add(a, d, 0.35 + Math.random() * 0.3, hot ? 3.2 : 0.5, hot ? 1.5 : 1.3, hot ? 0.2 : 2.2, 0.22, -22);
     }

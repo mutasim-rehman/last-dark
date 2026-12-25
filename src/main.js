@@ -185,6 +185,7 @@ function moveRemotes(dt) {
 
 // ---------- joining and leaving ----------
 const profile = () => ({ n: ($('#name').value.trim() || 'Nobody').slice(0, 14), c: +(document.querySelector('[name=c]:checked')?.value ?? 0), b: +(document.querySelector('[name=b]:checked')?.value ?? 0) });
+const within = (p, sec) => Promise.race([p, new Promise((_, no) => setTimeout(() => no(new Error('timed out')), sec * 1000))]);
 async function enter(how, code) {
   const p = profile(), st = $('#status');
   save('ld-name', p.n); save('ld-c', p.c); save('ld-b', p.b);
@@ -195,13 +196,13 @@ async function enter(how, code) {
     if (Net.available(Q) && how !== 'solo') {
       st.textContent = 'Looking for a planet';
       net ||= wireNet();
-      if (!net.uid) await net.connect(Q);
+      if (!net.uid) await within(net.connect(Q), 12);
       S.online = true; S.roundKnown = false; endN = -1;
       newMatch(); match.isHost = false; id = net.uid;
       S.me = match.add({ id, name: p.n, color: p.c, body: p.b });
       const pos = roomSpawn(); S.me.pos.copy(pos);
-      if (how === 'quick') S.room = await net.quick(p);
-      else { S.room = code; if (!(await net.join(code, p, false))) throw new Error('That world is full. Eight cars is the limit.'); }
+      if (how === 'quick') S.room = await within(net.quick(p), 12);
+      else { S.room = code; if (!(await within(net.join(code, p, false), 12))) throw new Error('That world is full. Eight cars is the limit.'); }
       S.priv = how !== 'quick';
       if (S.priv) history.replaceState(null, '', `${location.pathname}${location.search}#${code}`);
     } else {
@@ -213,10 +214,14 @@ async function enter(how, code) {
     document.body.classList.add('playing'); $('#hud').hidden = false; $('#pad').hidden = !input.coarse; document.activeElement?.blur();
     st.textContent = '';
     referee(); stage.snap(S.me); stage.F.uWhite.value = 0.6;
-    // Someone who left without saying so may still hold the host seat.
   } catch (e) {
-    console.warn(e); st.textContent = e.message?.startsWith('That world') ? e.message : 'Could not reach the servers. Try again in a moment.';
-    await net?.leave().catch(() => {}); S.online = false; attract();
+    console.warn(e);
+    net?.leave().catch(() => {}); S.online = false;
+    if (how === 'quick') { // no servers: play anyway
+      enter('solo').then(() => ui.feed('Could not reach the servers. This is a practice world.', 'f')); return;
+    }
+    st.textContent = e.message?.startsWith('That world') ? e.message : 'Could not reach that world. Try again in a moment.';
+    attract();
   }
   document.querySelectorAll('#form button').forEach((b) => (b.disabled = false));
 }

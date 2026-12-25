@@ -56,14 +56,14 @@ export function stepCar(c, dt, fx) {
   if (c.drift) {
     if (c.grounded) c.driftT += dt;
     if (!I.hop || vf < 12) {
-      if (c.driftT > 0.55) { kick = Math.min(17, 5 + c.driftT * 7); fx?.('kick', kick); }
+      if (c.driftT > 0.45) { kick = Math.min(17, 5 + c.driftT * 7); fx?.('kick', kick); }
       c.drift = 0;
     }
   }
 
   const steer = c.drift ? c.driftDir * 0.62 + c.steer * 0.62 : c.steer;
   const bite = clamp(Math.abs(vf) / 14, 0, 1) * (1 - 0.42 * clamp((Math.abs(vf) - 30) / 60, 0, 1));
-  const yaw = steer * (c.drift ? 2.5 : 2.05) * bite * (vf < -1 ? -1 : 1) * (c.grounded ? 1 : 0.7);
+  const yaw = steer * (c.drift ? 2.95 : 2.3) * bite * (vf < -1 ? -1 : 1) * (c.grounded ? 1 : 0.7);
   c.fwd.applyAxisAngle(c.up, -yaw * dt);
   c.yaw = yaw;
 
@@ -91,9 +91,9 @@ export function stepCar(c, dt, fx) {
     if (vf > max) vf += (max - vf) * (1 - Math.exp(-dt * 1.7));
     if (I.brake && !c.frozen) vf = vf > 0 ? Math.max(0, vf - 78 * dt) : Math.max(-18, vf - 34 * dt);
     if (kick) vf = Math.max(vf, Math.min(vf + kick, max + 12));
-    const grip = c.drift ? 1.9 : 8.5;
+    const grip = c.drift ? 2.6 : 9;
     const keep = Math.exp(-grip * dt);
-    if (c.drift && vf < max) vf += Math.abs(vs) * (1 - keep) * 0.55;
+    if (c.drift && vf < max) vf += Math.abs(vs) * (1 - keep) * 0.92;
     vs *= keep;
     c.vel.copy(c.fwd).multiplyScalar(vf).addScaledVector(right, vs).addScaledVector(c.up, vn);
     // Hills pull you down them.
