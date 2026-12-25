@@ -49,7 +49,7 @@ export class UI {
     if (now > this.bigT) $('#big').classList.remove('on');
     if (!me) return;
     const ember = me.state !== 'runner';
-    this.hud.classList.toggle('ember', ember);
+    this.hud.classList.toggle('ember', ember); this.hud.classList.toggle('done', !!match.round.endAt);
     const [h, l] = [$('.heat'), $('.light')];
     h.querySelector('b').style.transform = `scaleX(${Math.min(1, me.heat)})`; h.classList.toggle('panic', me.heat > 0.72 && !ember);
     const fuel = ember ? me.flame : me.charge;
@@ -57,7 +57,7 @@ export class UI {
     $('#ll').textContent = ember ? 'Flame' : 'Light';
 
     const n = match.runners();
-    $('#alive').innerHTML = T < 0 ? 'Find the dark' : `<em class="${n <= 2 ? 'last' : ''}">${n}</em> left in the dark`;
+    $('#alive').innerHTML = match.round.endAt ? 'The night is over' : T < 0 ? 'Find the dark' : `<em class="${n <= 2 ? 'last' : ''}">${n}</em> left in the dark`;
     const ck = $('#clock'); let s = '', hot = false;
     if (match.round.endAt) s = 'Next night soon'; else if (T < 0) s = '';
     else if (T < T_ECLIPSE) { const k = Math.ceil(T_ECLIPSE - T); s = `Eclipse in ${k}`; hot = k <= 12; }

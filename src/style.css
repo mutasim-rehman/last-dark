@@ -66,7 +66,7 @@ fieldset input:focus-visible+span{outline:2px solid var(--gold);outline-offset:3
 .heat i b{background:linear-gradient(90deg,#7a1c0c,var(--blood) 60%,#fff0c9)}.light i b{background:linear-gradient(90deg,#c9670d,var(--gold))}
 .light i em{position:absolute;left:45%;top:0;bottom:0;width:3px;background:var(--ink)}.light.ready i b{background:linear-gradient(90deg,var(--gold),#fff3cf)}
 .g.panic{animation:sh .09s infinite}@keyframes sh{50%{transform:translate(2px,-1px)}}
-.ember .heat{visibility:hidden}.ember .light i b{background:linear-gradient(90deg,var(--blood),var(--gold))}
+.ember .heat{visibility:hidden}.done #gauges,.done #way{visibility:hidden}.done #big{top:17%}.ember .light i b{background:linear-gradient(90deg,var(--blood),var(--gold))}
 #globe{position:absolute;right:20px;bottom:22px;width:158px;height:158px}
 #room{position:absolute;left:20px;bottom:22px;font-size:14px;color:var(--dim)}#room b{color:var(--bone);letter-spacing:.1em}
 #quit{position:absolute;left:20px;bottom:46px;pointer-events:auto;font-size:14px;color:var(--dim);padding:6px 0}#quit:hover{color:var(--bone)}
@@ -80,6 +80,6 @@ fieldset input:focus-visible+span{outline:2px solid var(--gold);outline-offset:3
 @media (max-width:760px),(max-height:620px){
   #how{display:none}#menu{width:min(400px,calc(100vw - 40px))}.pitch{margin:14px 0 14px;font-size:16px}h1{font-size:clamp(56px,min(17vw,19vh),110px)}form{gap:11px}.go{height:56px}#sunsay{font-size:16px;top:70px}#feed{font-size:13px}#alive{font-size:19px}
 }
-@media (max-width:760px) and (orientation:portrait){#menu{top:auto;bottom:18px;transform:none}.playing #menu{transform:none}#gauges{width:58vw}}
+@media (max-width:760px) and (orientation:portrait){body:not(.playing)::after{content:'';position:fixed;inset:38% 0 0;background:linear-gradient(transparent,rgba(6,11,18,.92) 32%);z-index:0}#menu{z-index:1}.paints{gap:6px}.paints span{width:34px}#menu{top:auto;bottom:18px;transform:none}.playing #menu{transform:none}#gauges{width:58vw}}
 @media (max-height:520px){.pitch{display:none}#menu{transform:translateY(-50%)}h1{font-size:19vh}}
 @media (prefers-reduced-motion:reduce){h1 span{animation:none;background-position:56% 0}.g.panic{animation:none}}

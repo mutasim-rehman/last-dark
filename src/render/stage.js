@@ -110,7 +110,7 @@ export class Stage {
       let v = this.views.get(c.id);
       if (!v) { v = new CarView(this.scene, c, c === me); this.views.set(c.id, v); this.trails.set(c.id, new Trail(this.scene, v.paint)); }
       const p0 = v.group.position, jump = p0.distanceTo(c.shown) > 25;
-      v.update(dt, match.T, this.space < 0.5);
+      v.update(dt, match.T, this.space < 0.5 && !match.round.endAt);
       this.trails.get(c.id).update(c, dt, v.fire, jump);
       this.emit(c, v, dt);
       if (i < MAX_CARS) {
@@ -127,13 +127,13 @@ export class Stage {
 
     this.moveCamera(match, me, dt, time);
     this.motes.uC.value.copy(this.cam.position);
-    this.sky.update(sky, this.cam, dt, this.space, me && this.space < 0.5 ? me.shown : null);
+    this.sky.update(sky, this.cam, dt, this.space, me && this.space < 0.5 ? this.focus.shown : null);
     this.terrain.cull(this.cam);
     this.flora.visible = this.space < 0.5;
 
     // Exposure adapts like an eye: daylight blinds you, then settles.
     // In the moon's shadow the whole horizon is still daylight, so the eye stays half shut.
-    const um = this.space < 0.5 && me && sky.umbraA > 0 ? Math.max(0, 1 - Math.max(0, me.shown.angleTo(sky.umbra) - sky.umbraA) * 6) : 0;
+    const um = this.space < 0.5 && me && sky.umbraA > 0 ? Math.max(0, 1 - Math.max(0, this.focus.shown.angleTo(sky.umbra) - sky.umbraA) * 6) : 0;
     const e = Math.max(this.sky.exposure, um * 0.72), want = this.space > 0.5 ? 1.05 : 1.25 - 0.74 * e;
     this.eye += (want - this.eye) * (1 - Math.exp(-dt * (want < this.eye ? 2.6 : 1.3)));
     const F = this.F;
@@ -149,7 +149,7 @@ export class Stage {
   }
 
   shadow(sky, me) {
-    const f = me && this.space < 0.5 ? me.shown : this.cam.position;
+    const f = me && this.space < 0.5 ? this.focus.shown : this.cam.position;
     a.copy(f).normalize(); sky.sunDir(a, d);
     const on = this.space < 0.5 && sky.darkGap(a).gap > -150 && d.dot(a) > 0.004;
     U.uShadowOn.value = on ? 1 : 0;
@@ -174,13 +174,28 @@ export class Stage {
       a.normalize().multiplyScalar(portrait ? 1450 : 1120);
       this.cPos.lerp(a, 1 - Math.exp(-dt * 1.2));
       if (this.cPos.length() < R + 120) this.cPos.setLength(R + 120);
-      cam.position.copy(this.cPos); cam.up.set(0, 1, 0);
+      cam.position.copy(this.cPos); cam.up.set(0, 1, 0); this.focus = null;
       cam.lookAt(0, 0, 0);
-      if (!portrait) cam.translateX(-250); else cam.translateY(-120);
+      if (!portrait) cam.translateX(-250); else cam.translateY(-330);
       if (cam.fov !== 50) { cam.fov = 50; cam.updateProjectionMatrix(); }
       return;
     }
     this.space = 0;
+    // The round is over: circle whoever kept the dark.
+    const won = match.round.endAt && match.now() > match.round.endAt + 1.1 && match.cars.get(match.round.winner);
+    if (won) {
+      this.spin = (this.spin ?? 0) + dt * 0.55;
+      this.cUp.lerp(q.copy(won.shown).normalize(), 1 - Math.exp(-dt * 5)).normalize();
+      a.set(0, 1, 0).cross(this.cUp).normalize().applyAxisAngle(this.cUp, this.spin);
+      b.copy(won.shown).addScaledVector(a, 9.5).addScaledVector(this.cUp, 3);
+      this.cPos.lerp(b, 1 - Math.exp(-dt * 6));
+      const f = R + heightAt(this.cPos.x, this.cPos.y, this.cPos.z) + 1.2;
+      if (this.cPos.length() < f) this.cPos.setLength(f);
+      cam.position.copy(this.cPos); cam.up.copy(this.cUp); cam.lookAt(this.cLook.copy(won.shown).addScaledVector(this.cUp, 1.6));
+      if (Math.abs(cam.fov - 58) > 0.1) { cam.fov += (58 - cam.fov) * 0.1; cam.updateProjectionMatrix(); }
+      this.focus = won; return;
+    }
+    this.focus = me;
     const p = me.shown, sp = me.vel.length();
     // Follow the nose, pulled toward where the car is really going.
     a.copy(me.fwd); if (sp > 14 && me.vel.dot(me.fwd) > 0) a.lerp(b.copy(me.vel).multiplyScalar(1 / sp), 0.45);

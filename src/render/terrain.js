@@ -136,14 +136,14 @@ export function buildStones(scene) {
   const mat = new THREE.ShaderMaterial({
     uniforms: U,
     vertexShader: /* glsl */`
-      varying vec3 vW,vN,vL; varying float vId;
+      centroid varying vec3 vW,vN,vL; varying float vId;
       void main(){ vec4 w=instanceMatrix*vec4(position,1.); vW=w.xyz; vL=position;
         mat3 m=mat3(instanceMatrix); vec3 s=vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2]));
         vN=normalize(m*(normal/s)); vId=fract(sin(dot(instanceMatrix[3].xyz,vec3(12.9,78.2,37.7)))*4375.5);
         gl_Position=projectionMatrix*viewMatrix*w; }`,
     fragmentShader: /* glsl */`
       ${COMMON}
-      varying vec3 vW,vN,vL; varying float vId;
+      centroid varying vec3 vW,vN,vL; varying float vId;
       void main(){
         vec3 n=normalize(vN), u=normalize(vW); float f=fbm(vW*.5);
         vec3 day=mix(vec3(.52,.26,.18),vec3(.86,.66,.48),f+vL.y*.3);

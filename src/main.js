@@ -244,7 +244,7 @@ $('#quit').addEventListener('click', leave);
 addEventListener('keydown', (e) => { if (e.target.tagName === 'INPUT') return; if (e.code === 'Escape') leave(); if (e.code === 'KeyM') sound.mute(!sound.muted); });
 addEventListener('contextmenu', (e) => { if (S.playing) e.preventDefault(); });
 if (/^#[A-Za-z]{4}$/.test(location.hash)) { $('#code').value = location.hash.slice(1).toUpperCase(); $('#status').textContent = 'A friend is waiting. Pick a car and press Drive.'; }
-if (!Net.available(Q)) { document.querySelector('.private').hidden = true; $('#status').textContent = 'Offline build. You will play against bots.'; }
+if (!Net.available(Q)) { document.querySelector('.private').hidden = true; $('#status').textContent = 'Online play is not connected yet. You will drive against bots.'; }
 
 // A hidden tab stops driving, so it steps out of the world until it is back.
 document.addEventListener('visibilitychange', () => {
