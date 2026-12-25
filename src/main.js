@@ -1,6 +1,7 @@
 import '@fontsource-variable/anybody/wdth.css';
 import '@fontsource-variable/familjen-grotesk/wght.css';
 import './style.css';
+import { track } from './stats.js';
 import { Vector3 } from 'three';
 import { R, heightAt } from './world/planet.js';
 import { T_ECLIPSE } from './world/sun.js';
@@ -65,7 +66,7 @@ function on(k, x) {
   else if (k === 'rekindle' && x === me) { ui.big('You are on fire', 'Hunt the runners. Burn one and take their place.', 2.8); stage.snap(me); }
   else if (k === 'event') event(x);
   else if (k === 'finish') finish(x);
-  else if (k === 'round') { S.told = {}; S.wasIn = false; if (S.me) stage.snap(S.me); }
+  else if (k === 'round') { S.told = {}; S.wasIn = false; S.r0 = Math.max(0, match.T); S.burnT = null; if (S.me) stage.snap(S.me); }
 }
 
 function event(ev) {
@@ -77,7 +78,7 @@ function event(ev) {
   if (ev.sw) ui.feed(`${ui.name(by)} stole the dark from ${ui.name(c)}`, 's');
   else if (by && by !== c) ui.feed(`${ui.name(by)} fed ${ui.name(c)} to the sun`, 'f');
   else ui.feed(`The sun took ${ui.name(c)}`, 'f');
-  if (c === me) { sound.play('burn'); stage.shake += 1.6; stage.F.uWhite.value = 0.8; ui.big('Burned', by && by !== me ? `${by.name} did this.` : 'The sun got you.', 1.6); ui.say('burn'); }
+  if (c === me) { S.burnT ??= match.T; sound.play('burn'); stage.shake += 1.6; stage.F.uWhite.value = 0.8; ui.big('Burned', by && by !== me ? `${by.name} did this.` : 'The sun got you.', 1.6); ui.say('burn'); }
   else if (by === me) { sound.play(ev.sw ? 'steal' : 'win'); if (ev.sw) ui.big('Back in the dark', `You took ${c.name}'s place. Now keep it.`, 2.2, true); else ui.big('Sacrifice', `${c.name} is the sun's problem now.`, 1.6); }
 }
 
@@ -120,6 +121,11 @@ function endCheck() {
   const w = match.cars.get(r.winner);
   if (w?.local) w.wins++;
   if (!S.playing) return;
+  const T = Math.min(match.T, 600), from = S.r0 ?? 0;
+  if (S.me && T - from > 5) { // one line of statistics per round played, not for a round that was already over
+    let n = 0; for (const c of match.cars.values()) if (!c.bot) n++;
+    track('round', { m: mode(), w: match.world.id, b: pick.b, c: pick.c, n, dur: Math.round(T - from), secs: from > 8 ? undefined : Math.round(S.burnT ?? T), won: w === S.me });
+  }
   if (w === S.me && w) { S.wins++; ui.big('Last dark', 'You kept it. Everyone else is ash.', 6, true); sound.play('win'); }
   else { ui.big(w ? w.name : 'Nobody', w ? 'kept the last dark.' : 'The sun wins this one.', 6, true); sound.play('lose'); }
   ui.say('end');
@@ -195,12 +201,14 @@ function moveRemotes(dt) {
 }
 
 // ---------- joining and leaving ----------
+const mode = () => (S.online ? (S.priv ? 'private' : 'public') : 'practice');
 const profile = () => ({ n: ($('#name').value.trim() || 'Nobody').slice(0, 14), c: pick.c, b: pick.b });
 // A private world is reached by its link. Nobody finds it by pressing Drive.
 const inviteLink = (code) => `${location.origin}${location.pathname}?join=${code}`;
 const setUrl = (code) => { const q = new URLSearchParams(location.search); code ? q.set('join', code) : q.delete('join'); const s = q.toString(); history.replaceState(null, '', location.pathname + (s ? '?' + s.replace(/=(?=&|$)/g, '') : '')); };
 async function share(quiet) {
   const url = inviteLink(S.room);
+  if (!quiet) track('share');
   try {
     if (!quiet && input.coarse && navigator.share) { await navigator.share({ title: 'LAST DARK', text: 'Outrun the sun with me.', url }); return; }
     await navigator.clipboard.writeText(url);
@@ -237,6 +245,7 @@ async function enter(how, code) {
     S.playing = true; stage.mode = 'chase'; input.enabled = true;
     document.body.classList.add('playing'); $('#hud').hidden = false; $('#pad').hidden = !input.coarse; document.activeElement?.blur();
     st.textContent = '';
+    track('play', { m: mode(), w: S.priv ? undefined : pick.w, b: p.b, c: p.c, n: S.online ? net.players.size : 1 });
     referee(); stage.snap(S.me); stage.F.uWhite.value = 0.6;
   } catch (e) {
     console.warn(e);
@@ -295,7 +304,7 @@ $('#form').addEventListener('submit', (e) => { e.preventDefault(); S.invite ? en
 $('#join').addEventListener('click', () => { const c = $('#code').value.trim().toUpperCase(); if (isCode(c)) enter('join', c); else { $('#status').textContent = 'Type the code your friend sent you, or open their link.'; $('#code').focus(); } });
 // Friends only: a fresh private world. The link is copied while the click still counts as yours.
 $('#make').addEventListener('click', async () => {
-  const code = makeCode(6); S.room = code;
+  const code = makeCode(6); S.room = code; track('invite');
   const copied = await share(true);
   await enter('join', code);
   if (S.playing && S.priv) ui.feed(copied ? 'Invite link copied. Send it to your friends.' : 'Press "Copy invite link" to bring your friends in.', 's');
@@ -313,6 +322,10 @@ showCar(); showWorld();
 { // an invite link looks like ?join=CODE. Older links used #CODE.
   const c = (Q.get('join') ?? location.hash.slice(1)).toUpperCase();
   if (isCode(c) && Net.available(Q)) { if (location.hash) history.replaceState(null, '', location.pathname + location.search); setInvite(c); }
+}
+{ // where they came from, if another site sent them
+  let ref; try { const h = new URL(document.referrer).hostname; if (h !== location.hostname) ref = h; } catch { /* no referrer */ }
+  track('visit', { dev: input.coarse ? 'phone' : 'desktop', ref, inv: !!S.invite });
 }
 if (!Net.available(Q)) { document.querySelector('.private').hidden = true; $('#status').textContent = 'Online play is not connected yet. You will drive against bots.'; }
 

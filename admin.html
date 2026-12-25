@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#060b12">
+<title>LAST DARK stats</title>
+</head>
+<body>
+<main id="login" hidden>
+  <form id="signin" autocomplete="on">
+    <h1>LAST <span>DARK</span></h1>
+    <p class="lede">Stats for the owner.</p>
+    <label>Name <input id="u" name="username" autocomplete="username" required maxlength="60"></label>
+    <label>Password <input id="p" name="password" type="password" autocomplete="current-password" required maxlength="200"></label>
+    <button class="go">Sign in</button>
+    <p id="msg" role="status"></p>
+  </form>
+</main>
+
+<main id="board" class="viz-root" hidden>
+  <header>
+    <h1>LAST <span>DARK</span> <small>stats</small></h1>
+    <div class="tools">
+      <div class="range" role="group" aria-label="Period">
+        <button data-days="7">7 days</button><button data-days="30">30 days</button><button data-days="90">90 days</button>
+      </div>
+      <button id="refresh">Refresh</button>
+      <button id="out">Sign out</button>
+    </div>
+  </header>
+  <p id="stamp" class="dim"></p>
+
+  <section id="live" class="card live" aria-live="polite"></section>
+  <section id="kpis" class="tiles" aria-label="Headline numbers"></section>
+
+  <section class="two">
+    <figure class="card"><figcaption><h2>Visitors per day</h2><p class="dim">People who opened the game</p></figcaption><div id="c-visitors"></div></figure>
+    <figure class="card"><figcaption><h2>Rounds per day</h2><p class="dim">Rounds played to the end</p></figcaption><div id="c-rounds"></div></figure>
+  </section>
+
+  <section class="card"><h2>From visit to habit</h2><p class="dim">How far visitors got in this period</p><div id="c-funnel"></div></section>
+
+  <section class="three">
+    <div class="card"><h2>Worlds</h2><p class="dim">Games started, by world</p><div id="c-worlds"></div><div id="t-worlds"></div></div>
+    <div class="card"><h2>Cars</h2><p class="dim">Games started, by car</p><div id="c-cars"></div></div>
+    <div class="card"><h2>Paints</h2><p class="dim">Games started, by paint</p><div id="c-paints"></div></div>
+    <div class="card"><h2>How they play</h2><p class="dim">Games started, by kind</p><div id="c-modes"></div></div>
+    <div class="card"><h2>Devices</h2><p class="dim">Visitors, by device</p><div id="c-devices"></div></div>
+    <div class="card"><h2>Where they came from</h2><p class="dim">Visitors, by the site that sent them</p><div id="c-refs"></div></div>
+  </section>
+
+  <section class="card"><h2>Playing with friends</h2><div id="friends" class="tiles inner"></div></section>
+
+  <section class="card"><h2>Latest activity</h2><p class="dim">The last 40 things that happened. Drivers are shown as a random four-letter tag, never a name.</p><div id="recent" class="scroll"></div></section>
+  <footer class="dim">Anonymous by design: no names, no addresses, no cookies. Days are counted in UTC.</footer>
+</main>
+<div id="tip" role="tooltip" hidden></div>
+<script type="module" src="/src/admin.js"></script>
+</body>
+</html>
