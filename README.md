@@ -33,11 +33,11 @@ Press **New private world** and send your friends the page address to play toget
 
 - **World.** One planet, built from noise in code. The physics and the graphics read the same height grid, so wheels touch what you see.
 - **Sun.** The night, the sun and the eclipse are a pure function of the round's seed and clock. Every player computes the same sky, so none of it needs sending.
-- **Multiplayer.** Firebase Realtime Database finds players, holds the round and passes the handshakes. Car positions then go straight from browser to browser over WebRTC, which means players in the same world can see each other's IP address. If two browsers cannot connect directly, they fall back to the database.
+- **Multiplayer.** Supabase Realtime finds players, carries the round and passes the handshakes. Car positions then go straight from browser to browser over WebRTC, which means players in the same world can see each other's IP address. If two browsers cannot connect directly, they fall back to the Supabase relay. Nothing is stored: a world exists only while someone is in it.
 - **Authority.** Each browser owns its own car. The longest-connected player also runs the bots and calls the end of the round. If they leave, the next player takes over.
 - **Art and sound.** No image, model or audio files. Shaders draw everything, and Web Audio synthesises every sound.
 
-The trade-off: with no game server, a determined cheater can lie about their own car. The database rules stop them from touching anyone else's.
+The trade-off: with no game server, a determined cheater can lie about their own car, and could fake messages inside a world they have joined. Nothing is stored, so the damage ends when the round does.
 
 ## Run it
 
@@ -47,11 +47,13 @@ npm run dev          # http://127.0.0.1:5199
 npm test             # physics, sky and full bot rounds
 ```
 
-For multiplayer on your own machine, install the Firebase CLI and Java, run `npm run emulators`, then open `http://127.0.0.1:5199/?emu` in two windows. With both servers running:
+Multiplayer works from your own machine too, because the dev server talks to the same Supabase project. With the dev server running:
 
 ```
-node test/rules.mjs            # attacks the database rules
 node test/mp.mjs               # three real browsers in one world
-node test/mp.mjs "emu&nortc"   # the same, forced onto the database fallback
+node test/mp.mjs nortc         # the same, forced onto the relay fallback
+node test/noserver.mjs         # no network: Drive must still start a game
 node test/balance.mjs 8        # plays bot rounds and prints how they went
 ```
+
+To use your own Supabase project, put its address and publishable key in `src/net/config.js`. The free plan is enough, and no tables are needed.

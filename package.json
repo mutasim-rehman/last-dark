@@ -8,13 +8,12 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "test": "node --test test/*.test.js",
-    "emulators": "firebase emulators:start --project demo-last-dark --only database,auth"
+    "test": "node --test test/*.test.js"
   },
   "dependencies": {
     "@fontsource-variable/anybody": "^5.3.1",
     "@fontsource-variable/familjen-grotesk": "^5.3.1",
-    "firebase": "13.5",
+    "@supabase/realtime-js": "^2.121.0",
     "three": "^0.188.0"
   },
   "devDependencies": {

@@ -1,7 +1,7 @@
 // Three real browsers in one world. node test/mp.mjs [query] [baseUrl]
 // Checks: same room, one host, same round, cars agree on position, events arrive, host migration.
 import { chromium } from 'playwright-core';
-const extra = process.argv[2] ?? 'emu', base = process.argv[3] ?? 'http://127.0.0.1:5199/';
+const extra = process.argv[2] ?? 'live', base = process.argv[3] ?? 'http://127.0.0.1:5199/';
 const sleep = (s) => new Promise((r) => setTimeout(r, s * 1000));
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
 let fail = 0; const ok = (c, m) => { console.log(c ? 'ok  ' : 'FAIL', m); if (!c) fail++; };

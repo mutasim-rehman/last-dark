@@ -1,9 +1,7 @@
-// Firebase web config. These values are public by design: they name the project,
-// and database.rules.json decides what anyone may read or write.
-export const firebaseConfig = {
-  apiKey: 'AIzaSyA7Fla9iPFwzzCCT0X6e5Ji1HLKAItA_uk',
-  authDomain: 'last-dark.firebaseapp.com',
-  databaseURL: 'https://last-dark-default-rtdb.asia-southeast1.firebasedatabase.app',
-  projectId: 'last-dark',
-  appId: '1:398983172350:web:fae2d91dddc2adf1c2d5af',
+// The Supabase project the game talks to. Both values are public by design.
+// The game only uses Realtime channels and stores nothing. If you ever add tables
+// to this project, turn on Row Level Security for them, because this key can reach them.
+export const backend = {
+  url: 'https://btmvrfyxfvwbbklakhbw.supabase.co',
+  key: 'sb_publishable_u2_Wtz0F8K17TCAR5jGl6A_03OaZse4',
 };

@@ -97,11 +97,6 @@ function referee() {
     match.isHost = host;
     for (const c of match.cars.values()) if (c.bot) c.local = host; // take the wheel, or hand it over
   }
-  // First look at a world we just joined: if nobody else is here, any round on record was abandoned. Start over.
-  if (S.online && S.roundKnown && net.hostId && !S.looked) {
-    S.looked = true;
-    if (host && net.players.size <= 1 && match.round.startAt !== Infinity) { startRound(); return; }
-  }
   if (!host) return;
   const r = match.round;
   if (r.startAt === Infinity) { if (!S.online || S.roundKnown) startRound(); } else if (r.endAt && now() > r.endAt + NEXT) startRound();
@@ -202,7 +197,7 @@ async function enter(how, code) {
       st.textContent = 'Looking for a planet';
       net ||= wireNet();
       if (!net.uid) await within(net.connect(Q), 12);
-      S.online = true; S.roundKnown = false; S.looked = false; endN = -1;
+      S.online = true; S.roundKnown = false; endN = -1;
       newMatch(); match.isHost = false; id = net.uid;
       S.me = match.add({ id, name: p.n, color: p.c, body: p.b });
       const pos = roomSpawn(); S.me.pos.copy(pos);
