@@ -36,7 +36,7 @@ try {
   await B.evaluate(() => __ld.net.event({ k: 'flare', id: __ld.net.uid, p: [7, 0, 0], t: 1 })); await sleep(1.2);
   const f = await Promise.all([A, C].map((p) => p.evaluate(() => window.fl))); ok(f.every((x) => x === 1), `event delivered exactly once: ${f}`);
   // End the round by hand: everyone should land in the next one.
-  const n0 = s[0].n; await A.evaluate(() => __ld.match.on('finish', { winner: __ld.net.uid })); await sleep(1.5);
+  const n0 = (await snap(A)).n; await A.evaluate(() => __ld.match.on('finish', { winner: __ld.net.uid })); await sleep(1.5);
   s = await Promise.all([A, B, C].map(snap)); ok(s.every((x) => x.end), 'everyone saw the round end');
   await sleep(9.5); s = await Promise.all([A, B, C].map(snap)); ok(s.every((x) => x.n === n0 + 1), `next round for all: ${s.map((x) => x.n)}`);
   // Host leaves.
