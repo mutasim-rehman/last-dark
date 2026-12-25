@@ -10,6 +10,9 @@ import { buildTerrain, buildStones, buildFlora, buildWells } from './terrain.js'
 import { buildSky } from './sky.js';
 import { CarView } from './cars.js';
 import { Sparks, Trail, Shells, buildMotes } from './fx.js';
+import { buildWater } from './water.js';
+import { FogPass } from './post.js';
+import { gfx, forced } from './gfx.js';
 
 const FINAL = {
   uniforms: { tDiffuse: { value: null }, uT: { value: 0 }, uHeat: { value: 0 }, uHaze: { value: 0 }, uExpo: { value: 1 }, uSpeed: { value: 0 }, uWhite: { value: 0 }, uAsp: { value: 1.6 } },
@@ -52,6 +55,7 @@ export class Stage {
     this.worldV = world.version; applyPalette(world.id);
     this.flora = buildFlora(this.scene, mobile ? 4000 : 15000);
     this.wells = buildWells(this.scene);
+    this.water = buildWater(this.scene);
     this.sparks = new Sparks(this.scene);
     this.motes = buildMotes(this.scene, mobile ? 900 : 2600);
     this.shells = new Shells(this.scene);
@@ -64,8 +68,10 @@ export class Stage {
     this.sMat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, colorWrite: false });
     // Post
     const rt = new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, samples: mobile ? 0 : 4 });
+    rt.depthTexture = new THREE.DepthTexture(4, 4, THREE.UnsignedIntType); // the fog pass reads how far away each pixel is
     const cp = (this.cp = new EffectComposer(r, rt));
     cp.addPass(new RenderPass(this.scene, this.cam));
+    this.fog = new FogPass(this.cam, mobile ? 9 : 14); cp.addPass(this.fog);
     this.bloom = new UnrealBloomPass(new THREE.Vector2(4, 4), 0.55, 0.55, 0.95); cp.addPass(this.bloom);
     this.fin = new ShaderPass(FINAL); cp.addPass(this.fin);
     this.F = this.fin.uniforms;
@@ -79,6 +85,7 @@ export class Stage {
     const w = innerWidth, h = innerHeight;
     this.r.setPixelRatio(this.scale); this.r.setSize(w, h, false);
     this.cp.setPixelRatio(this.scale); this.cp.setSize(w, h);
+    this.water.setSize(w * this.scale, h * this.scale);
     this.cam.aspect = w / h; this.cam.updateProjectionMatrix();
     const px = h * this.scale / (2 * Math.tan(this.cam.fov * Math.PI / 360));
     this.sparks.u.uPx.value = px; this.motes.uPx.value = px;
@@ -88,7 +95,11 @@ export class Stage {
   tune(dt) {
     this.slow += dt > 1 / 45 ? 1 : dt < 1 / 55 ? -0.6 : 0;
     this.slow = Math.max(0, this.slow);
-    if (this.slow > 90 && this.scale > 0.6) { this.slow = 0; this.scale = Math.max(0.6, this.scale * 0.82); this.resize(); }
+    if (this.slow <= 90) return;
+    // Give up the costly effects first, then sharpness.
+    const drop = forced ? null : ['fog', 'refl'].find((k) => gfx.has(k));
+    if (drop) { this.slow = 0; gfx.set(drop, false); }
+    else if (this.scale > 0.6) { this.slow = 0; this.scale = Math.max(0.6, this.scale * 0.82); this.resize(); }
   }
   snap(car) { // put the chase camera straight behind the car
     this.fdir.copy(car.fwd); this.cUp.copy(car.up);
@@ -99,7 +110,7 @@ export class Stage {
     U.uTime.value = time;
     if (this.worldV !== world.version) { // a different world was built: redraw the ground, the stones and the colours
       this.worldV = world.version; applyPalette(world.id);
-      this.terrain.rebuild(); this.stones.rebuild(); this.flora.userData.refill(worldOf(world.id).land.flora);
+      this.terrain.rebuild(); this.stones.rebuild(); this.flora.userData.refill(worldOf(world.id).land.flora); this.water.rebuild();
     }
     const { sky, cars } = match;
     U.uNight.value.set(sky.night.x, sky.night.y, sky.night.z, sky.nightA);
@@ -136,6 +147,7 @@ export class Stage {
     this.sky.update(sky, this.cam, dt, this.space, me && this.space < 0.5 ? this.focus.shown : null);
     this.terrain.cull(this.cam);
     this.flora.visible = this.space < 0.5;
+    this.water.update(this.cam, this.space);
 
     // Exposure adapts like an eye: daylight blinds you, then settles.
     // In the moon's shadow the whole horizon is still daylight, so the eye stays half shut.
@@ -149,8 +161,15 @@ export class Stage {
     F.uSpeed.value += ((me && this.mode === 'chase' ? Math.max(0, (me.vel.length() - 48) / 42) : 0) - F.uSpeed.value) * 0.1;
     F.uWhite.value *= Math.exp(-dt * 5);
 
-    this.bloom.threshold = 0.95 + e * 2.6; this.bloom.strength = 0.5 - 0.24 * e;
+    // Emissive bloom: in the new look, anything that gives off light spills a wider, softer halo.
+    const glowy = gfx.has('bloom');
+    this.bloom.threshold = glowy ? 0.88 + e * 2.5 : 0.95 + e * 2.6;
+    this.bloom.strength = glowy ? 0.62 - 0.32 * e : 0.5 - 0.24 * e;
+    this.bloom.radius = glowy ? 0.8 : 0.55;
+    this.fog.enabled = gfx.has('fog') && this.space < 0.98;
+    this.fog.amount = 1 - this.space;
     this.shadow(sky, me);
+    this.water.mirror(this.r, this.scene, this.cam);
     this.cp.render(dt);
   }
 

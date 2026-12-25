@@ -312,6 +312,9 @@ void main(){
   c+=vec3(6.,3.6,1.8)*pow(rs,90.)*L.e*(shiny?1.:.2);
   if(paint) c+=base*vec3(2.4,1.7,1.1)*(pow(rs,9.)*.45+flake*pow(rs,4.)*1.5)*L.e*(1.-uFire);
   c+=uPaint*pow(1.-nv,3.)*(1.-L.e)*(uSelf*.16+.22)*(1.-uFire); // keeps rivals readable in the dark
+  c+=rimLight(n,V,u,L.e,4.5)*(shiny?.9:.45)*(1.-uFire*.7);
+  // Other lamps glint on the bodywork. The sun already has its own highlight above.
+  Lit Lg=L; Lg.sun=vec3(0.); c+=shine(vW,n,paint?.24:glass?.1:metal?.32:black||bone?.3:.6,.05,Lg)*(1.-uFire*.8)*mix(.4,1.,ao);
   // Heat: metal goes red from the nose back.
   float h=uHeat*uHeat, nse=fbm(vL*3.);
   if(p<1.5||p>4.5) c+=vec3(3.4,.45,.04)*smoothstep(1.05-h*1.25,1.35-h*.9,nse+.35+(-vL.z)*.09)*h*(.8+.2*sin(uTime*14.));

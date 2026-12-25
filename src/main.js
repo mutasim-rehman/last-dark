@@ -7,6 +7,7 @@ import { R, heightAt } from './world/planet.js';
 import { T_ECLIPSE } from './world/sun.js';
 import { Match, BOT_NAMES } from './sim/match.js';
 import { Stage } from './render/stage.js';
+import { gfx } from './render/gfx.js';
 import { UI } from './ui.js';
 import { Input } from './input.js';
 import { Sound } from './audio.js';
@@ -45,7 +46,7 @@ const now = () => (FILM ? filmT + 1000 : S.online ? net.now() : performance.now(
 // ---------- match wiring ----------
 function newMatch() {
   match = new Match({ now, emit: (ev) => S.online && net.event(ev), on });
-  window.__ld = { match, stage, S, pick, get net() { return net; }, sound };
+  window.__ld = { match, stage, S, pick, get net() { return net; }, sound, gfx };
 }
 const mine = (id) => S.me && S.me.id === id;
 const near = (p) => S.me ? Math.max(0, 1 - p.distanceTo(S.me.pos) / 110) : 0;
@@ -317,6 +318,7 @@ $('#quit').addEventListener('click', leave);
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT') return;
   if (e.code === 'Escape') leave(); if (e.code === 'KeyM') sound.mute(!sound.muted);
+  if (e.code === 'KeyG') { const on = gfx.toggle(); if (S.playing) ui.feed(on ? 'Graphics: new look. Press G for the old one.' : 'Graphics: old look. Press G for the new one.', 's'); }
   if (!S.playing && (e.code === 'ArrowLeft' || e.code === 'ArrowRight')) turnCar(e.code === 'ArrowLeft' ? -1 : 1);
 });
 addEventListener('contextmenu', (e) => { if (S.playing) e.preventDefault(); });

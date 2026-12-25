@@ -54,7 +54,8 @@ const randDir = () => {
   return [r * Math.cos(a), z, r * Math.sin(a)];
 };
 
-const CRATERS = [];
+/** Bowls punched into the ground: { d, rad, depth }. The renderer fills the deep ones with water. */
+export const CRATERS = [];
 
 function rawHeight(x0, y0, z0) {
   const x = x0 + L.shift[0], y = y0 + L.shift[1], z = z0 + L.shift[2]; // each world samples a different patch of noise
@@ -152,6 +153,19 @@ export function heightAt(x, y, z) {
   return a + b < 1
     ? H[k] + (H[k + 1] - H[k]) * a + (H[k + S] - H[k]) * b
     : H[k + S + 1] + (H[k + S] - H[k + S + 1]) * (1 - a) + (H[k + 1] - H[k + S + 1]) * (1 - b);
+}
+
+/** Where a direction lands on the grid: [face, i, j], not rounded. */
+export function gridAt(x, y, z) {
+  const ax = Math.abs(x), ay = Math.abs(y), az = Math.abs(z);
+  let f;
+  if (ax >= ay && ax >= az) f = x > 0 ? 0 : 1;
+  else if (ay >= az) f = y > 0 ? 2 : 3;
+  else f = z > 0 ? 4 : 5;
+  const [r, up, fw] = FACES[f];
+  const w = 1 / (x * fw[0] + y * fw[1] + z * fw[2]);
+  const u = (x * r[0] + y * r[1] + z * r[2]) * w, v = (x * up[0] + y * up[1] + z * up[2]) * w;
+  return [f, (Math.atan(u) / Q + 1) * 0.5 * N, (Math.atan(v) / Q + 1) * 0.5 * N];
 }
 
 /** Surface normal at a unit direction. Writes into `out` (needs .set). */

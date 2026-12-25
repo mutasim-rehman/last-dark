@@ -1,4 +1,5 @@
 // Stages key moments and saves screenshots. node test/shots.mjs <outDir> [names...]
+// FX=off shows the look before the graphics work (see src/render/gfx.js).
 import { chromium } from 'playwright-core';
 const [out, ...want] = process.argv.slice(2);
 const V = { // T, units past the edge of the dark (negative = inside), which side of the night, state, extras
@@ -8,7 +9,7 @@ const V = { // T, units past the edge of the dark (negative = inside), which sid
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=d3d11', '--enable-gpu', '--ignore-gpu-blocklist', '--mute-audio'] });
 const p = await b.newPage({ viewport: { width: 1280, height: 720 } });
 p.on('pageerror', (e) => console.log('ERR', e.message)); p.on('console', (m) => { if (m.type() === 'error') console.log('console', m.text().slice(0, 600)); });
-await p.goto((process.env.BASE ?? 'http://127.0.0.1:5199/') + (want.includes('menu') ? '' : '?go=solo')); await p.waitForFunction(() => window.__ld?.match, null, { timeout: 20000 }); await p.waitForTimeout(2500);
+await p.goto((process.env.BASE ?? 'http://127.0.0.1:5199/') + (want.includes('menu') ? '' : '?go=solo' + (process.env.FX ? '&fx=' + process.env.FX : ''))); await p.waitForFunction(() => window.__ld?.match, null, { timeout: 20000 }); await p.waitForTimeout(2500);
 if (want.includes('menu')) { await p.waitForTimeout(3500); await p.screenshot({ path: `${out}/menu.jpg`, quality: 82, type: 'jpeg' }); }
 else for (const k of want.length ? want : Object.keys(V)) {
   const [T, gap, side, state = 'runner', x = {}] = V[k];

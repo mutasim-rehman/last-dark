@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COMMON, U } from './glsl.js';
+import { BASE, COMMON, U } from './glsl.js';
 
 /** Ballistic particles. The CPU writes a birth record; the GPU does the rest. */
 export class Sparks {
@@ -86,7 +86,7 @@ export function buildMotes(scene, n = 2600) {
   const u = { ...U, uPx: { value: 800 }, uC: { value: new THREE.Vector3() } };
   const m = new THREE.Points(g, new THREE.ShaderMaterial({
     uniforms: u, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: /* glsl */`${COMMON} uniform float uPx; uniform vec3 uC; attribute float aS; varying vec3 vC;
+    vertexShader: /* glsl */`${BASE} uniform float uPx; uniform vec3 uC; attribute float aS; varying vec3 vC;
       void main(){ vec3 up=normalize(uC); vec3 q=position+up*uTime*(1.5+aS*5.)+vec3(sin(uTime*.7+aS*40.),cos(uTime*.5+aS*70.),sin(uTime*.6+aS*20.))*1.6;
         vec3 p=uC+mod(q-uC,130.)-65.; vec3 u=normalize(p); float gp=darkGap(u), e=expo(u);
         float band=smoothstep(-26.,4.,gp)*smoothstep(70.,14.,gp), dark=1.-smoothstep(-30.,0.,gp);
